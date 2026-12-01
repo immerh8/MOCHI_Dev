@@ -231,14 +231,14 @@ the `launch.e2e.js` spec (a second process routes to the running window).
 ## Signing and the updater
 
 **[owner, 2026-10-14]** Decisions: no Windows Authenticode code signing for 1.0; the updater
-key pair is the owner's; the update endpoint is GitHub Releases of `immerh8/MOCHI`.
+key pair is the owner's; the update endpoint is GitHub Releases of `Sepiolina/MOCHI`.
 
 | Item | State |
 |---|---|
 | Windows Authenticode certificate | **Not used for 1.0.** The NSIS setup and the app are unsigned. |
 | `.deb` / APT repository signing | Not done (a loose `.deb` download needs none). |
-| Updater key pair (minisign, key ID `79A2DBFA840725F5`) | **Supplied by the owner.** The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. The private key and its **password** are the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; they are not in the repository and must never be (`ci/check-invariants.sh` looks for key material). |
-| Update endpoint | `https://github.com/immerh8/MOCHI/releases/latest/download/latest.json`, fixed in `tauri.conf.json`. |
+| Updater key pair (minisign, key ID `A2FEEBF78C743221`) | **Supplied by the owner.** The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. The private key and its **password** are the Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; they are not in the repository and must never be (`ci/check-invariants.sh` looks for key material). |
+| Update endpoint | `https://github.com/Sepiolina/MOCHI/releases/latest/download/latest.json`, fixed in `tauri.conf.json`. |
 
 If Authenticode is ever revisited: since the CA/B Forum baseline requirements of 2023 a
 code-signing private key must live in a hardware module or a cloud HSM, so it cannot be
@@ -270,7 +270,7 @@ file names or archive contents; GitHub sees the request as it sees any download.
 |---|---|
 | Windows (NSIS setup) | The app downloads the setup, checks its signature, and starts it in passive mode (a progress bar, no questions); MOCHI closes when the installer starts. |
 | Ubuntu (`.deb`) | The app downloads the `.deb`, checks its signature, and runs `dpkg -i` through `pkexec` (or a graphical password prompt, or `sudo` in a terminal): **Ubuntu asks for your password.** `dpkg -i` does not fetch new dependencies. Close and reopen MOCHI afterwards. |
-| A binary not installed from a MOCHI package | Cannot update itself: it says a new version exists and shows `https://github.com/immerh8/MOCHI/releases/latest`. |
+| A binary not installed from a MOCHI package | Cannot update itself: it says a new version exists and shows `https://github.com/Sepiolina/MOCHI/releases/latest`. |
 
 The Tauri v2 updater can install a `.deb` (checked in `tauri-plugin-updater` 2.13.3,
 `install_deb`); that is why Ubuntu updates in place. Which path runs depends on the bundle

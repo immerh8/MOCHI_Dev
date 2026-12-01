@@ -93,7 +93,7 @@ The candidate's own installer bytes are covered by the automated run.
 ### 2.1 One-time setup (GitHub web interface)
 
 1. Repository **Settings → Secrets and variables → Actions → New repository secret**:
-   `TAURI_SIGNING_PRIVATE_KEY` = the entire text of the updater private key file (open it in a text editor, select all, copy, paste); `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = its password. **The key must have a password** (secrets cannot be empty and the workflow needs both; a key made without one must be regenerated, which changes the public key and needs a new release). Its public half is already in `apps/mochi-desktop/src-tauri/tauri.conf.json` (key ID `79A2DBFA840725F5`). Never put any of it in the repository, an issue, a chat or a screenshot.
+   `TAURI_SIGNING_PRIVATE_KEY` = the entire text of the updater private key file (open it in a text editor, select all, copy, paste); `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = its password. **The key must have a password** (secrets cannot be empty and the workflow needs both; a key made without one must be regenerated, which changes the public key and needs a new release). Its public half is already in `apps/mochi-desktop/src-tauri/tauri.conf.json` (key ID `A2FEEBF78C743221`). Never put any of it in the repository, an issue, a chat or a screenshot.
 2. Without both secrets the workflow stops in `preflight` and names the missing one.
 
 ### 2.2 Publish 0.9.0
@@ -106,7 +106,7 @@ In a clone of the repository:
 4. Commit `TEST RELEASE 0.9.0, do not merge`; `git push -u origin release-test/0.9`; `git tag v0.9.0 && git push origin v0.9.0`. **Never merge this branch.** (No tag by hand: Actions → *release* → Run workflow on that branch; the tag is made when you publish.)
 5. The **release** run is green (`preflight`, both `build`s, `smoke (ubuntu-24.04)`, `draft release`); otherwise read the first red step.
 6. Releases → the **draft** → Edit: add **"Test release for the 1.0 checklist, do not use."** at the top, leave *pre-release* **unticked** (a pre-release is invisible to the updater), **Publish**.
-7. `https://github.com/immerh8/MOCHI/releases/latest/download/latest.json` shows `"version": "0.9.0"`.
+7. `https://github.com/Sepiolina/MOCHI/releases/latest/download/latest.json` shows `"version": "0.9.0"`.
 
 ### 2.3 Publish 0.9.1
 
@@ -317,7 +317,7 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 
 1. Releases → `MOCHI 0.9.1` → delete (trash) → confirm; the same for `MOCHI 0.9.0`.
 2. `git push origin --delete v0.9.0 v0.9.1 release-test/0.9`.
-3. `https://github.com/immerh8/MOCHI/releases/latest` no longer lists 0.9.x.
+3. `https://github.com/Sepiolina/MOCHI/releases/latest` no longer lists 0.9.x.
 
 Nothing in the repository changes for the pair: the branch is never merged, the key is in no file, and no endpoint, key or `requireSignedVersion` setting is touched.
 
