@@ -958,9 +958,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "time",
  "version_check",
@@ -1122,7 +1122,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.6",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2977,7 +2977,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-cli"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "blake3",
  "clap",
@@ -2994,7 +2994,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-core"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "getrandom 0.3.4",
  "mochi-format",
@@ -3009,7 +3009,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-desktop"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "blake3",
  "drag",
@@ -3035,7 +3035,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-export"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "flate2",
  "getrandom 0.3.4",
@@ -3048,7 +3048,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-foreign"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "flate2",
  "mochi-foreign",
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-format"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "argon2",
  "blake3",
@@ -3081,7 +3081,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-shellext"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
@@ -3089,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-sys"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
@@ -3097,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "mochi-testkit"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "blake3",
  "cddl",
