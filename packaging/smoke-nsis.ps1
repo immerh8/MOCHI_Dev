@@ -271,7 +271,7 @@ if (-not `$o) { exit 4 }
       if (-not (Test-MenuPackage)) {
         # What the installer's hidden run logged, then the script again here.
         $regLog = Join-Path ([System.IO.Path]::GetTempPath()) "mochi-menu-register.log"
-        if (Test-Path $regLog) { Get-Content $regLog } else { Write-Host "no $regLog: the installer did not run menu-register.ps1" }
+        if (Test-Path $regLog) { Get-Content $regLog } else { Write-Host "no ${regLog}: the installer did not run menu-register.ps1" }
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass `
           -File (Join-Path $dir "menu-register.ps1") -Action Register
         Fail "the Windows 11 menu package is not registered after install (script exit $LASTEXITCODE, output above)"
