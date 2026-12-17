@@ -167,13 +167,16 @@ a third-party entry there only for an `IExplorerCommand` registered by a signed 
 - `packaging/msix/build-menu-package.ps1` fills in the version and publisher, packs it with
   `makeappx /nv` and signs it with `signtool`; `packaging/build-installer.sh` ships
   `mochi-menu.msix`, `mochi-menu.cer` and `menu-register.ps1` next to the app.
-- **Signing: a self-signed certificate (owner choice 2026-12-17).** The installer adds its
-  public certificate to the **current user's** Trusted People store (no elevation, nothing
-  machine-wide) and then runs `Add-AppxPackage -ExternalLocation`; uninstall removes the
-  package and that one certificate. Windows 10 and builds before 22000 skip all of it. A
+- **Signing: a self-signed certificate (owner choice 2026-12-17).** Windows accepts a
+  self-signed package only if its certificate is in the **machine's** Trusted People store
+  (the current user's store is refused with 0x800B0109, found in CI). So the installer,
+  which stays per user, asks for administrator rights **once**, only to add that public
+  certificate, and only if it is not trusted yet; then it runs `Add-AppxPackage
+  -ExternalLocation` for the user. Declining keeps the classic menu. Uninstall removes the
+  package and asks once more to remove that one certificate. Windows 10 and builds before 22000 skip all of it. A
   failure is logged in the installer's details and the install goes on with the classic
   menu only. The trade-off: anyone holding the private key could sign a package these
-  users' Windows would accept, so the key lives only in the Actions secret and offline.
+  PCs would accept, so the key lives only in the Actions secret and offline.
   Moving to a CA certificate later needs only new secrets, the publisher in the manifest
   then follows the new subject, and `mochi-menu.cer` can stop being shipped.
 - **Once (owner):** on Windows run `packaging\msix\new-menu-certificate.ps1 -OutDir <folder>`;
@@ -391,7 +394,9 @@ and Windows 11 client machines check by hand:
   three when a folder is selected (Find last), Find alone on the background; `&` in a name is
   shown as one `&`. Each entry does what its classic twin does. After an update while
   Explorer runs, the entries still work (the package now names the new DLL). After uninstall
-  the entries are gone and `certmgr.msc` shows no "MOCHI Project" under Trusted People.
+  the entries are gone and `certlm.msc` shows no "MOCHI Project" under Trusted People. The
+  first install shows one administrator prompt (Windows PowerShell); declining it installs
+  MOCHI with the classic menu only.
 - Windows 11 client, **Show more options** (Shift+F10): right-click one file `Note é & more.txt`: exactly two MOCHI entries, flat, no
   "MOCHI" submenu: "Add to archive..." and `Add to "Note é && more.mochi"` shown as
   `Note é & more.mochi`. Right-click a folder `Folder & ü`: the label names the folder. Select

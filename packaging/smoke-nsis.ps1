@@ -256,8 +256,8 @@ if (-not `$o) { exit 4 }
   # The Windows 11 menu (owner decision 2026-12-17): when the installer carries the signed
   # sparse package (CI builds it with a throwaway certificate), the package, its public
   # certificate and the script that registers them sit next to the app; on build 22000 or
-  # later the package is registered for this user and the certificate is in the user's
-  # Trusted People (never the machine's). Explorer drawing the entries is on the release
+  # later the package is registered for this user and the certificate is in the machine's
+  # Trusted People (the runner is an administrator with no UAC prompt; a client asks once). Explorer drawing the entries is on the release
   # checklist: a runner cannot show Explorer's menu.
   $menuMsix = Join-Path $dir "mochi-menu.msix"
   $menuCer = Join-Path $dir "mochi-menu.cer"
@@ -274,9 +274,9 @@ if (-not `$o) { exit 4 }
           -File (Join-Path $dir "menu-register.ps1") -Action Register
         Fail "the Windows 11 menu package is not registered after install (script exit $LASTEXITCODE, output above)"
       }
-      if (-not (Test-Path "Cert:\CurrentUser\TrustedPeople\$menuThumb")) { Fail "the menu certificate is not in the user's Trusted People" }
+      if (-not (Test-Path "Cert:\LocalMachine\TrustedPeople\$menuThumb")) { Fail "the menu certificate is not in the machine's Trusted People" }
     }
-    if (Test-Path "Cert:\LocalMachine\TrustedPeople\$menuThumb") { Fail "the menu certificate was trusted machine-wide" }
+    if (Test-Path "Cert:\LocalMachine\Root\$menuThumb") { Fail "the menu certificate was made a trusted root" }
   } elseif ($env:MOCHI_MENU_REQUIRED -eq "1") { Fail "this build should carry the Windows 11 menu package" }
 
   # NSIS uninstallers copy themselves to %TEMP% and return at once; /S plus
@@ -291,7 +291,7 @@ if (-not `$o) { exit 4 }
   if (Test-Path $guideIndex) { Fail "user guide still present after uninstall" }
   if (Test-Path $dll) { Fail "$dll still present after uninstall" }
   if (Test-MenuPackage) { Fail "the Windows 11 menu package is still registered after uninstall" }
-  if ($menuThumb -and (Test-Path "Cert:\CurrentUser\TrustedPeople\$menuThumb")) { Fail "the menu certificate is still trusted after uninstall" }
+  if ($menuThumb -and (Test-Path "Cert:\LocalMachine\TrustedPeople\$menuThumb")) { Fail "the menu certificate is still trusted after uninstall" }
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
   # Uninstall removes every key and association it added (plan D6).
   Assert-NothingRegistered "after uninstall"

@@ -6,7 +6,7 @@
 #   powershell -ExecutionPolicy Bypass -File packaging\msix\new-menu-certificate.ps1 -OutDir C:\keys
 #
 # Keep the SAME certificate for every release: the installer trusts the certificate it
-# ships, and a new one means every user's Trusted People gets a second entry. CI uses
+# ships, and a new one means every PC's Trusted People gets a second entry (and a new admin prompt). CI uses
 # -Throwaway to rehearse with a certificate that is discarded with the runner.
 param(
   [Parameter(Mandatory = $true)][string]$OutDir,

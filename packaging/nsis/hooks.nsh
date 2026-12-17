@@ -42,13 +42,16 @@
 ;                   mochi-menu.msix, registers the IExplorerCommand classes of the same DLL
 ;                   (crates/mochi-shellext/src/explorer.rs) with the install folder as its
 ;                   external location. The package is self-signed (owner choice), so its
-;                   public certificate, mochi-menu.cer, is added to the CURRENT USER's
-;                   Trusted People store first; nothing machine-wide, no elevation.
+;                   public certificate, mochi-menu.cer, must be in the MACHINE's Trusted
+;                   People store (the user's store is refused, 0x800B0109): the script asks
+;                   for administrator rights once, for that step alone, and only if the
+;                   certificate is not trusted yet. Declining keeps the classic menu.
 ;                   packaging/msix/menu-register.ps1 does both, on Windows 11 (build 22000
 ;                   or later) only, and only if the installer carries the package (a build
 ;                   without the signing secrets has none). A failure is logged and the
 ;                   install goes on: the entries are then under "Show more options" as
-;                   before. Uninstall removes the package and that one certificate; an
+;                   before. Uninstall removes the package and (another prompt) that one
+;                   certificate; an
 ;                   update keeps both and re-registers the package with the new DLL name.
 ;   The DLL file    Explorer keeps a loaded shell extension locked, so the DLL is
 ;                   installed under a VERSIONED name, mochi-shellext-<version>.dll, and
