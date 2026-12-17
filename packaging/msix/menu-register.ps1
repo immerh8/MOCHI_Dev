@@ -39,26 +39,31 @@ function Invoke-Elevated($action) {
   if ($p.ExitCode -ne 0) { throw "$action exited with $($p.ExitCode)" }
 }
 
+# What happened, for support and for the CI smoke check (the installer runs this hidden).
+$log = Join-Path ([System.IO.Path]::GetTempPath()) "mochi-menu-register.log"
+function Log($m) { $line = "$(Get-Date -Format o) [$Action] $m"; Write-Host $line; Add-Content -Path $log -Value $line -ErrorAction SilentlyContinue }
+Log "start (64-bit process: $([Environment]::Is64BitProcess), elevated: $(Test-Elevated))"
+
 try {
   switch ($Action) {
     "TrustMachine" { Import-Certificate -FilePath $cer -CertStoreLocation $store | Out-Null }
     "UntrustMachine" { $p = Join-Path $store (Get-Thumbprint); if (Test-Path $p) { Remove-Item $p } }
     "Register" {
-      if (-not (Test-Path $msix) -or -not (Test-Path $cer)) { Write-Host "No menu package here."; exit 0 }
-      if ([Environment]::OSVersion.Version.Build -lt 22000) { Write-Host "Not Windows 11: the classic menu only."; exit 0 }
+      if (-not (Test-Path $msix) -or -not (Test-Path $cer)) { Log "No menu package here."; exit 0 }
+      if ([Environment]::OSVersion.Version.Build -lt 22000) { Log "Not Windows 11: the classic menu only."; exit 0 }
       if (-not (Test-Trusted)) { Invoke-Elevated "TrustMachine" }
       if (-not (Test-Trusted)) { throw "the certificate is not trusted (the administrator prompt was declined?)" }
       # A newer MOCHI replaces the package; a reinstall of the same version refreshes it.
       Add-AppxPackage -Path $msix -ExternalLocation $dir -ForceUpdateFromAnyVersion -ForceApplicationShutdown
-      Write-Host "Registered $name."
+      Log "Registered $name."
     }
     "Unregister" {
       Get-AppxPackage -Name $name | Remove-AppxPackage
       if ((Test-Path $cer) -and (Test-Trusted)) { Invoke-Elevated "UntrustMachine" }
-      Write-Host "Removed $name."
+      Log "Removed $name."
     }
   }
 } catch {
-  Write-Host "MOCHI Windows 11 menu: $Action failed: $_"
+  Log "failed: $_"
   exit 1
 }

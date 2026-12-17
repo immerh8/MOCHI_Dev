@@ -269,7 +269,9 @@ if (-not `$o) { exit 4 }
     $menuThumb = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($menuCer).Thumbprint
     if ([Environment]::OSVersion.Version.Build -ge 22000) {
       if (-not (Test-MenuPackage)) {
-        # The installer ran the script silently; run it again here so the log shows why.
+        # What the installer's hidden run logged, then the script again here.
+        $regLog = Join-Path ([System.IO.Path]::GetTempPath()) "mochi-menu-register.log"
+        if (Test-Path $regLog) { Get-Content $regLog } else { Write-Host "no $regLog: the installer did not run menu-register.ps1" }
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass `
           -File (Join-Path $dir "menu-register.ps1") -Action Register
         Fail "the Windows 11 menu package is not registered after install (script exit $LASTEXITCODE, output above)"
