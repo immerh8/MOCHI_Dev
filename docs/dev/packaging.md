@@ -156,11 +156,16 @@ more options" (Shift+F10); the top-level menu is the package below.
 
 **The Windows 11 menu (owner decision 2026-12-17, O10 amendment).** The same entries ("Add
 to archive...", Add to "<Name>.mochi", and Find when a folder is selected; Find alone on a
-folder's background) also appear at the **top level** of the Windows 11 menu. Windows draws
+folder's background) also appear in the Windows 11 menu, under one top-level entry,
+**MOCHI**, with the app's icon, as WinRAR's (owner request 2026-12-17: Windows 11 groups
+several entries of one package under its name anyway, but draws that group without an
+icon, so MOCHI draws the one entry itself). Windows draws
 a third-party entry there only for an `IExplorerCommand` registered by a signed package, so:
 
-- `crates/mochi-shellext/src/explorer.rs` implements three `IExplorerCommand` classes in the
-  same DLL (one per entry, flat as O10 asks; `plan::Command` holds the rules and their tests).
+- `crates/mochi-shellext/src/explorer.rs` implements the top-level `IExplorerCommand`
+  ("MOCHI", `ECF_HASSUBCOMMANDS`, two registered classes: files and folders, and a folder's
+  background) and its submenu entries, all in the same DLL, each with the app's icon;
+  `plan::Menu` and `plan::Command` hold the rules and their tests.
 - `packaging/msix/AppxManifest.xml.in` is a **sparse** package (`MOCHI.ExplorerMenu`): no files
   of its own, `AllowExternalContent`, the install folder as its external location, and the
   three classes registered with `mochi-shellext-<version>.dll`.
@@ -389,8 +394,9 @@ context menu, and no second user setting defaults, so on the same clean Windows 
 and Windows 11 client machines check by hand:
 
 - Windows 11 client, the **short menu** (owner decision 2026-12-17): right-click a file, a
-  folder, a mix, and the empty space of a folder. **Pass:** the same MOCHI entries as below,
-  each with the MOCHI icon, at the top level (no "Show more options" needed): two for files,
+  folder, a mix, and the empty space of a folder. **Pass:** one entry, **MOCHI**, with the
+  MOCHI icon, in the short menu (no "Show more options" needed), next to entries such as
+  WinRAR's; its submenu holds the same entries as below, each with the icon: two for files,
   three when a folder is selected (Find last), Find alone on the background; `&` in a name is
   shown as one `&`. Each entry does what its classic twin does. After an update while
   Explorer runs, the entries still work (the package now names the new DLL). After uninstall

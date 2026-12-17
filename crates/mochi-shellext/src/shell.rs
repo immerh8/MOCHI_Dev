@@ -41,7 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::explorer;
-use crate::plan::{self, Command as Win11Command, Item};
+use crate::plan::{self, Item, Menu as Win11Menu};
 
 /// The class id registered by `packaging/nsis/hooks.nsh` (MOCHI_SHELLEXT_CLSID).
 const CLSID_MOCHI_MENU: GUID = GUID::from_u128(0x508772cd_d924_4b90_8b87_37fd5d593932);
@@ -103,7 +103,7 @@ pub unsafe extern "system" fn DllGetClassObject(
         // The classic menu's class, or one of the Windows 11 entries (`explorer.rs`).
         let command = if clsid == CLSID_MOCHI_MENU {
             None
-        } else if let Some(c) = explorer::command_for(&clsid) {
+        } else if let Some(c) = explorer::menu_for(&clsid) {
             Some(c)
         } else {
             return CLASS_E_CLASSNOTAVAILABLE;
@@ -133,7 +133,7 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
 #[implement(IClassFactory)]
 struct Factory {
     /// `None`: the classic menu (`MochiMenu`); otherwise a Windows 11 entry.
-    command: Option<Win11Command>,
+    command: Option<Win11Menu>,
 }
 
 impl IClassFactory_Impl for Factory_Impl {
