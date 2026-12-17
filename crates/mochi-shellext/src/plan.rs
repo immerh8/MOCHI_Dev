@@ -109,10 +109,10 @@ pub struct Entry {
     pub label: String,
 }
 
-/// The rows in the order they are inserted: both at the top level of the
-/// classic menu (never in a submenu), "Add to archive..." directly followed by
-/// Add to "<Name>.mochi", so they sit next to each other. Both carry the MOCHI
-/// icon when the handler can load it (`shell.rs`). No items, no rows.
+/// The rows in the order they are inserted into the classic menu's "MOCHI"
+/// submenu (`shell.rs` puts one "MOCHI" entry with the icon at the top level,
+/// like the Windows 11 menu): "Add to archive..." directly followed by
+/// Add to "<Name>.mochi". No items, no rows.
 pub fn menu_entries(items: &[Item], lang: Lang) -> Vec<Entry> {
     if items.is_empty() {
         return Vec::new();
