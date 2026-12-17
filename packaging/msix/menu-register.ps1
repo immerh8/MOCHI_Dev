@@ -17,6 +17,9 @@
 # on, so MOCHI is still installed.
 param([Parameter(Mandatory = $true)][ValidateSet("Register", "Unregister", "TrustMachine", "UntrustMachine")][string]$Action)
 $ErrorActionPreference = "Stop"
+# Windows PowerShell's own module path: a caller such as PowerShell 7 passes its own, and
+# then the Appx module (Add-AppxPackage) may not load.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable("PSModulePath", "Machine")
 
 $dir = $PSScriptRoot
 $msix = Join-Path $dir "mochi-menu.msix"
