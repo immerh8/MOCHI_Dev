@@ -323,7 +323,13 @@
 ; The Windows 11 menu package (packaging/msix/menu-register.ps1 decides whether it applies).
 !macro MochiMenuPackage ACTION
   ${If} ${FileExists} "$INSTDIR\menu-register.ps1"
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\menu-register.ps1" -Action ${ACTION}'
+    ; The installer is a 32-bit process: $SYSDIR is SysWOW64, whose 32-bit PowerShell has
+    ; no working Add-AppxPackage. Sysnative reaches the 64-bit one (found in CI).
+    StrCpy $R1 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    ${IfNot} ${FileExists} "$R1"
+      StrCpy $R1 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    ${EndIf}
+    nsExec::ExecToLog '"$R1" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\menu-register.ps1" -Action ${ACTION}'
     Pop $R0
     DetailPrint "MOCHI Windows 11 menu (${ACTION}): exit $R0"
   ${EndIf}
