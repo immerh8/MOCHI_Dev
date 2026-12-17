@@ -22,10 +22,24 @@ $dir = $PSScriptRoot
 $msix = Join-Path $dir "mochi-menu.msix"
 $cer = Join-Path $dir "mochi-menu.cer"
 $name = "MOCHI.ExplorerMenu"
-$store = "Cert:\LocalMachine\TrustedPeople"
 
-function Get-Thumbprint { [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cer).Thumbprint }
-function Test-Trusted { Test-Path (Join-Path $store (Get-Thumbprint)) }
+# The machine's Trusted People store through .NET, not the Cert: drive: that drive comes
+# from a module that does not load when the caller's PSModulePath points elsewhere (found
+# in CI: "A drive with the name 'Cert' does not exist").
+Add-Type -AssemblyName System.Security
+function Get-Cert { [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($cer) }
+function Open-Store($mode) {
+  $s = [System.Security.Cryptography.X509Certificates.X509Store]::new(
+    [System.Security.Cryptography.X509Certificates.StoreName]::TrustedPeople,
+    [System.Security.Cryptography.X509Certificates.StoreLocation]::LocalMachine)
+  $s.Open($mode)
+  return $s
+}
+function Test-Trusted {
+  $s = Open-Store ([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
+  try { return $s.Certificates.Find([System.Security.Cryptography.X509Certificates.X509FindType]::FindByThumbprint, (Get-Cert).Thumbprint, $false).Count -gt 0 }
+  finally { $s.Close() }
+}
 function Test-Elevated {
   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -46,8 +60,16 @@ Log "start (64-bit process: $([Environment]::Is64BitProcess), elevated: $(Test-E
 
 try {
   switch ($Action) {
-    "TrustMachine" { Import-Certificate -FilePath $cer -CertStoreLocation $store | Out-Null }
-    "UntrustMachine" { $p = Join-Path $store (Get-Thumbprint); if (Test-Path $p) { Remove-Item $p } }
+    "TrustMachine" {
+      $s = Open-Store ([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+      try { $s.Add((Get-Cert)) } finally { $s.Close() }
+      Log "trusted $((Get-Cert).Thumbprint)"
+    }
+    "UntrustMachine" {
+      $s = Open-Store ([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+      try { $s.Remove((Get-Cert)) } finally { $s.Close() }
+      Log "untrusted $((Get-Cert).Thumbprint)"
+    }
     "Register" {
       if (-not (Test-Path $msix) -or -not (Test-Path $cer)) { Log "No menu package here."; exit 0 }
       if ([Environment]::OSVersion.Version.Build -lt 22000) { Log "Not Windows 11: the classic menu only."; exit 0 }
