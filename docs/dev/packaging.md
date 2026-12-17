@@ -151,9 +151,36 @@ an ellipsis, and a name already taken becomes `<Name> (2).mochi` in the app (the
 the first choice). The rule lives in `mochi_shellext::plan` with its tests (they run on
 Linux). The DLL parses no archive and writes nothing; it has no menu icon (a menu bitmap
 needs GDI code for little gain). Selections whose command line could not fit in Windows'
-32,767 characters show no MOCHI entries. The Windows 11 top-level menu (`IExplorerCommand`
-in a signed sparse package) stays 1.x because there is no code-signing certificate: on
-Windows 11 both entries sit under "Show more options" (Shift+F10).
+32,767 characters show no MOCHI entries. On Windows 11 the classic entries sit under "Show
+more options" (Shift+F10); the top-level menu is the package below.
+
+**The Windows 11 menu (owner decision 2026-12-17, O10 amendment).** The same entries ("Add
+to archive...", Add to "<Name>.mochi", and Find when a folder is selected; Find alone on a
+folder's background) also appear at the **top level** of the Windows 11 menu. Windows draws
+a third-party entry there only for an `IExplorerCommand` registered by a signed package, so:
+
+- `crates/mochi-shellext/src/explorer.rs` implements three `IExplorerCommand` classes in the
+  same DLL (one per entry, flat as O10 asks; `plan::Command` holds the rules and their tests).
+- `packaging/msix/AppxManifest.xml.in` is a **sparse** package (`MOCHI.ExplorerMenu`): no files
+  of its own, `AllowExternalContent`, the install folder as its external location, and the
+  three classes registered with `mochi-shellext-<version>.dll`.
+- `packaging/msix/build-menu-package.ps1` fills in the version and publisher, packs it with
+  `makeappx /nv` and signs it with `signtool`; `packaging/build-installer.sh` ships
+  `mochi-menu.msix`, `mochi-menu.cer` and `menu-register.ps1` next to the app.
+- **Signing: a self-signed certificate (owner choice 2026-12-17).** The installer adds its
+  public certificate to the **current user's** Trusted People store (no elevation, nothing
+  machine-wide) and then runs `Add-AppxPackage -ExternalLocation`; uninstall removes the
+  package and that one certificate. Windows 10 and builds before 22000 skip all of it. A
+  failure is logged in the installer's details and the install goes on with the classic
+  menu only. The trade-off: anyone holding the private key could sign a package these
+  users' Windows would accept, so the key lives only in the Actions secret and offline.
+  Moving to a CA certificate later needs only new secrets, the publisher in the manifest
+  then follows the new subject, and `mochi-menu.cer` can stop being shipped.
+- **Once (owner):** on Windows run `packaging\msix\new-menu-certificate.ps1 -OutDir <folder>`;
+  add the two printed values as the Actions secrets `MOCHI_MENU_CERT_PFX` and
+  `MOCHI_MENU_CERT_PASSWORD`; keep `mochi-menu.pfx` offline. Use the same certificate for
+  every release. The release workflow refuses to run without them; CI builds and installs
+  the package with a throwaway certificate on every pull request.
 
 **The Find entry (MOCHI Find).** When the selection contains a folder, the DLL adds a third
 entry, "Find in MOCHI archives" (`mochi-desktop --find -- FOLDER...`; only the folders of
@@ -358,8 +385,14 @@ install. On Ubuntu: `mochi --version` in a new terminal.
 context menu, and no second user setting defaults, so on the same clean Windows 10 22H2
 and Windows 11 client machines check by hand:
 
-- Windows 11 client, **Show more options** (Shift+F10; the short menu has no MOCHI entry,
-  expected): right-click one file `Note é & more.txt`: exactly two MOCHI entries, flat, no
+- Windows 11 client, the **short menu** (owner decision 2026-12-17): right-click a file, a
+  folder, a mix, and the empty space of a folder. **Pass:** the same MOCHI entries as below,
+  each with the MOCHI icon, at the top level (no "Show more options" needed): two for files,
+  three when a folder is selected (Find last), Find alone on the background; `&` in a name is
+  shown as one `&`. Each entry does what its classic twin does. After an update while
+  Explorer runs, the entries still work (the package now names the new DLL). After uninstall
+  the entries are gone and `certmgr.msc` shows no "MOCHI Project" under Trusted People.
+- Windows 11 client, **Show more options** (Shift+F10): right-click one file `Note é & more.txt`: exactly two MOCHI entries, flat, no
   "MOCHI" submenu: "Add to archive..." and `Add to "Note é && more.mochi"` shown as
   `Note é & more.mochi`. Right-click a folder `Folder & ü`: the label names the folder. Select
   three files in `trip`: the label names `trip`. "Add to archive..." opens the small "Add to archive"
@@ -423,7 +456,7 @@ read with it). Record the result in the release notes.
 - An update applied end to end on a real pair of published releases (the release checklist;
   `docs/dev/release-runbook.md` section 7 sets up a test pair, 0.9.0 and 0.9.1, for it).
 - Icon artwork: the bundle uses the existing `src-tauri/icons/` set (32, 128, 256 px, `.ico`); a designed icon set is a separate task.
-- Windows 11's top-level context menu and Nautilus extensions (1.x, O10). Foreign
+- Nautilus extensions (1.x, O10). Foreign
   formats opened from the shell are browsed (D8, T20; fixes gate-1 audit finding F1);
   there are no foreign shell verbs (extract, add) and none is planned for 1.0.
 - The Tauri bundle itself is proved by CI (`package` on both platforms and
