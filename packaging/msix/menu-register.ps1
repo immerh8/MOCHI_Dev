@@ -38,5 +38,6 @@ try {
   }
 } catch {
   Write-Host "MOCHI Windows 11 menu: $Action failed: $_"
+  if ($_.Exception.HResult) { Write-Host ("HRESULT 0x{0:X8}" -f $_.Exception.HResult) }
   exit 1
 }

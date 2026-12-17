@@ -39,6 +39,9 @@ try {
 if ($Throwaway) {
   # For the CI rehearsal: hand the values to later steps, never print them.
   if ($env:GITHUB_ENV) {
+    # Masked, so that later steps' logs do not show even the throwaway key.
+    Write-Host "::add-mask::$b64"
+    Write-Host "::add-mask::$password"
     "MOCHI_MENU_CERT_PFX=$b64" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
     "MOCHI_MENU_CERT_PASSWORD=$password" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
   }
