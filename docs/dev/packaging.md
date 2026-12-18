@@ -134,7 +134,7 @@ remembers the folder; no path crosses) and `allow-quick-close`. Nothing is added
 | What | Where | Removed by uninstall |
 |---|---|---|
 | `.mochi` association (ProgID `MOCHI.Archive`) | Tauri's `fileAssociations`; the hooks also remove the `.mochi` key and `MOCHI.Archive_backup` value that Tauri's own removal leaves | yes |
-| Explorer menu on every file and folder (flat, two adjacent top-level entries, each with the MOCHI icon: the DLL draws the exe's small icon into a 32-bit bitmap; the static `.mochi` verbs carry an `Icon` value naming the exe): "Add to archive..." and Add to "<Name>.mochi" (a label that changes with the selection) | The shell extension `crates/mochi-shellext` (classic `IContextMenu`, in-process COM DLL), installed as `mochi-shellext-<version>.dll` next to the app; `Software\Classes\CLSID\{508772cd-d924-4b90-8b87-37fd5d593932}\InprocServer32` (default = the DLL, `ThreadingModel` = `Apartment`) and `Software\Classes\*\shellex\ContextMenuHandlers\MOCHI`, `...\Directory\shellex\ContextMenuHandlers\MOCHI` | yes |
+| Explorer menu on every file and folder (one "MOCHI" entry with the MOCHI icon and a submenu, as WinRAR's, since 0.9.27; the DLL draws the exe's small icon into a 32-bit bitmap; on Windows 11 with the packaged menu registered, i.e. `HKCR\PackagedCom\ClassIndex\{6F2C0776-FED0-45D0-8A0A-540E883BA59C}` exists, the classic handler adds nothing, because "Show more options" lists the packaged entry itself; the static `.mochi` verbs carry an `Icon` value naming the exe): "Add to archive..." and Add to "<Name>.mochi" (a label that changes with the selection) | The shell extension `crates/mochi-shellext` (classic `IContextMenu`, in-process COM DLL), installed as `mochi-shellext-<version>.dll` next to the app; `Software\Classes\CLSID\{508772cd-d924-4b90-8b87-37fd5d593932}\InprocServer32` (default = the DLL, `ThreadingModel` = `Apartment`) and `Software\Classes\*\shellex\ContextMenuHandlers\MOCHI`, `...\Directory\shellex\ContextMenuHandlers\MOCHI` | yes |
 | Flat static verbs on `.mochi` files: Open with MOCHI, Extract here, Extract to a new folder | `Software\Classes\SystemFileAssociations\.mochi\shell\MochiOpen`, `MochiExtractHere`, `MochiExtractToFolder` | yes |
 | The cascade "MOCHI" submenu (`MochiMenu`, 0.9.x) and the flat verbs of 0.1.0 (`MochiAdd`) | removed by install (an update) and uninstall | n/a |
 | Opt-in "Open with" for ZIP, 7z, RAR, TAR, TGZ, GZ | ProgID `MOCHI.Foreign`; the value `MOCHI.Foreign` under each `.ext\OpenWithProgids` | yes |
@@ -156,11 +156,16 @@ more options" (Shift+F10); the top-level menu is the package below.
 
 **The Windows 11 menu (owner decision 2026-12-17, O10 amendment).** The same entries ("Add
 to archive...", Add to "<Name>.mochi", and Find when a folder is selected; Find alone on a
-folder's background) also appear at the **top level** of the Windows 11 menu. Windows draws
+folder's background) also appear in the Windows 11 menu, under one top-level entry,
+**MOCHI**, with the app's icon, as WinRAR's (owner request 2026-12-17: Windows 11 groups
+several entries of one package under its name anyway, but draws that group without an
+icon, so MOCHI draws the one entry itself). Windows draws
 a third-party entry there only for an `IExplorerCommand` registered by a signed package, so:
 
-- `crates/mochi-shellext/src/explorer.rs` implements three `IExplorerCommand` classes in the
-  same DLL (one per entry, flat as O10 asks; `plan::Command` holds the rules and their tests).
+- `crates/mochi-shellext/src/explorer.rs` implements the top-level `IExplorerCommand`
+  ("MOCHI", `ECF_HASSUBCOMMANDS`, two registered classes: files and folders, and a folder's
+  background) and its submenu entries, all in the same DLL, each with the app's icon;
+  `plan::Menu` and `plan::Command` hold the rules and their tests.
 - `packaging/msix/AppxManifest.xml.in` is a **sparse** package (`MOCHI.ExplorerMenu`): no files
   of its own, `AllowExternalContent`, the install folder as its external location, and the
   three classes registered with `mochi-shellext-<version>.dll`.
@@ -389,8 +394,9 @@ context menu, and no second user setting defaults, so on the same clean Windows 
 and Windows 11 client machines check by hand:
 
 - Windows 11 client, the **short menu** (owner decision 2026-12-17): right-click a file, a
-  folder, a mix, and the empty space of a folder. **Pass:** the same MOCHI entries as below,
-  each with the MOCHI icon, at the top level (no "Show more options" needed): two for files,
+  folder, a mix, and the empty space of a folder. **Pass:** one entry, **MOCHI**, with the
+  MOCHI icon, in the short menu (no "Show more options" needed), next to entries such as
+  WinRAR's; its submenu holds the same entries as below, each with the icon: two for files,
   three when a folder is selected (Find last), Find alone on the background; `&` in a name is
   shown as one `&`. Each entry does what its classic twin does. After an update while
   Explorer runs, the entries still work (the package now names the new DLL). After uninstall
