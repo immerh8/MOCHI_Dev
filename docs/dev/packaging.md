@@ -337,7 +337,9 @@ It never publishes and never pushes a tag.
    the same version (the installer is built with `--locked`), and merge it. Optionally write plain-text release notes
    in `docs/release-notes/v<version>.txt`; the app shows them as text.
 3. Push the tag `v<version>` on that commit (or run the workflow by hand from the Actions
-   tab; the tag is then created only when you publish the draft).
+   tab; the tag is then created only when you publish the draft. That new tag starts the
+   workflow once more; it sees the release is already published and stops at preflight,
+   green, without building).
 4. When the run is green, open Releases, review the **draft** (assets: the setup, the
    `.deb`, a `.sig` for each, `latest.json`, `THIRD-PARTY-LICENSES.txt`), edit the text
    if you like, and publish it. Publishing makes `latest.json` visible to installed apps
