@@ -127,7 +127,7 @@ pub const VERB_EXTRACT_HERE: &str = "--extract-here";
 pub const CANONICAL_PANEL: &str = "MochiAdd";
 pub const CANONICAL_NOW: &str = "MochiAddNow";
 pub const CANONICAL_FIND: &str = "MochiFind";
-// Not "MochiExtractHere": that is the static verb on `.mochi` files (hooks.nsh).
+// Not "MochiExtractHere": that was a static verb on `.mochi` files (to 0.9.28).
 pub const CANONICAL_EXTRACT_FILES: &str = "MochiMenuExtractFiles";
 pub const CANONICAL_EXTRACT_HERE: &str = "MochiMenuExtractHere";
 

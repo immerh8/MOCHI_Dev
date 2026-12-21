@@ -140,7 +140,8 @@ remembers the folder; no path crosses) and `allow-quick-close`. Nothing is added
 |---|---|---|
 | `.mochi` association (ProgID `MOCHI.Archive`) | Tauri's `fileAssociations`; the hooks also remove the `.mochi` key and `MOCHI.Archive_backup` value that Tauri's own removal leaves | yes |
 | Explorer menu on every file and folder (one "MOCHI" entry with the MOCHI icon and a submenu, as WinRAR's, since 0.9.27; the DLL draws the exe's small icon into a 32-bit bitmap; on Windows 11 with the packaged menu registered, i.e. `HKCR\PackagedCom\ClassIndex\{6F2C0776-FED0-45D0-8A0A-540E883BA59C}` exists, the classic handler adds nothing, because "Show more options" lists the packaged entry itself; the static `.mochi` verbs carry an `Icon` value naming the exe): "Add to archive..." and Add to "<Name>.mochi" (a label that changes with the selection) | The shell extension `crates/mochi-shellext` (classic `IContextMenu`, in-process COM DLL), installed as `mochi-shellext-<version>.dll` next to the app; `Software\Classes\CLSID\{508772cd-d924-4b90-8b87-37fd5d593932}\InprocServer32` (default = the DLL, `ThreadingModel` = `Apartment`) and `Software\Classes\*\shellex\ContextMenuHandlers\MOCHI`, `...\Directory\shellex\ContextMenuHandlers\MOCHI` | yes |
-| Flat static verbs on `.mochi` files: Open with MOCHI, Extract here, Extract to a new folder | `Software\Classes\SystemFileAssociations\.mochi\shell\MochiOpen`, `MochiExtractHere`, `MochiExtractToFolder` | yes |
+| Flat static verbs on `.mochi` files: Open with MOCHI, Extract to a new folder | `Software\Classes\SystemFileAssociations\.mochi\shell\MochiOpen`, `MochiExtractToFolder` | yes |
+| The flat "Extract here" on `.mochi` files (`MochiExtractHere`, to 0.9.28; the submenu's "Extract Here" replaces it, owner decision 2026-12-21) | removed by install (an update) and uninstall | n/a |
 | The cascade "MOCHI" submenu (`MochiMenu`, 0.9.x) and the flat verbs of 0.1.0 (`MochiAdd`) | removed by install (an update) and uninstall | n/a |
 | Opt-in "Open with" for ZIP, 7z, RAR, TAR, TGZ, GZ | ProgID `MOCHI.Foreign`; the value `MOCHI.Foreign` under each `.ext\OpenWithProgids` | yes |
 
@@ -150,7 +151,8 @@ archive by name (`.mochi`, `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tgz`, `.t
 app's own list), the MOCHI submenu starts with "Extract Files..." (one archive;
 `--extract-to`) and "Extract Here" (up to 15; `--extract-here`), in the Windows 11 and the
 classic menu. The DLL looks at names only and reads no file. No registry key and no package
-class is added: they are entries of the existing handler. The static `.mochi` verbs stay.
+class is added: they are entries of the existing handler. The flat "Extract here" on `.mochi` files is gone (it was listed twice);
+"Open with MOCHI" and "Extract to a new folder" stay.
 
 **The two Add entries (owner decision 2026-10-20, amending the cascade of 2026-10-16).**
 No "MOCHI" submenu: "Add to archive..." runs `mochi-desktop --add -- PATH...` (the compact
@@ -432,7 +434,7 @@ and Windows 11 client machines check by hand:
   the small window. Two archives selected: "Extract Here" only, one small window each. A `.txt`,
   a `.docx`, or an archive together with a `.txt`: neither entry.
 - Right-click a `.mochi` file: the two Extract and the two Add entries plus the flat "Open with MOCHI",
-  "Extract here" and "Extract to a new folder" (see `docs/dev/release-runbook.md` W-06).
+  and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).
 - Update with Explorer running (install 0.9.x over 0.9.y, then over the same version
   again): the installer finishes without a "file in use" prompt, the menu still works at
   once, and after signing out and in only the new `mochi-shellext-<version>.dll` remains in

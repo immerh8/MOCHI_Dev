@@ -28,9 +28,9 @@ On Windows, right-clicking a file or folder offers a **MOCHI** submenu (under "S
 options" on Windows 11). On an archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst or gz) it starts
 with "Extract Files...", which opens the archive and asks which folder to extract into, and
 "Extract Here", which extracts into the folder the archive is in, at once and in a small window;
-with several archives selected, "Extract Here" extracts each of them. An encrypted archive asks for its password. On a `.mochi` file it has "Open with MOCHI", "Extract here" and
+with several archives selected, "Extract Here" extracts each of them. An encrypted archive asks for its password. On a `.mochi` file it has "Open with MOCHI" and
 "Extract to a new folder"; on any file or folder, "Add to archive" and "Add to
-archive...". "Extract here", "Extract to a new folder" and "Add to archive" work at once in
+archive...". "Extract Here", "Extract to a new folder" and "Add to archive" work at once in
 a small window (each job in a window of its own, so several can run side by side; closing
 one stops only its job) and never overwrite: if a name in the way exists, nothing is written and the
 extract plan opens in the main window; a new archive is named for the item (or the folder)
