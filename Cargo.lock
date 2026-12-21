@@ -3018,6 +3018,7 @@ dependencies = [
  "mochi-export",
  "mochi-foreign",
  "mochi-format",
+ "mochi-shellext",
  "mochi-testkit",
  "open",
  "serde",
