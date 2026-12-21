@@ -99,7 +99,10 @@ Defined in `tauri.conf.json` (`bundle.fileAssociations`, the NSIS `installerHook
 
 **The command line** (`mochi-desktop [VERB] [--] PATH...`): no verb or `--open` opens
 `PATH` read-only (what a file manager passes); `--add` opens the compact "Add to archive"
-form (name, format, level, `.mochi` options; owner decision 2026-10-20). The **quick verbs** work at once in a small compact window and do not open the main
+form (name, format, level, `.mochi` options; owner decision 2026-10-20); `--extract-to`
+("Extract Files...", owner request 2026-12-21) opens `PATH` in an archive window with
+"Extract to..." showing, after its passphrase or password if it needs one, and writes
+nothing until the user presses Extract there. The **quick verbs** work at once in a small compact window and do not open the main
 window (owner decision 2026-10-16; spec Annex B.3 item 9): `--extract-here` and
 `--extract-to-folder` extract the whole snapshot into the archive's folder, or into a new
 folder named for it (`<name>`, `<name> (2)`, ...); `--add-now` makes `<name>.mochi` next
@@ -111,7 +114,9 @@ changes nothing and is reported in the window. There is no passphrase option and
 may ever be added: one is refused by name without echoing its value (an encrypted archive
 asks for its passphrase in the compact window). **The panel verbs write nothing until the
 user presses the button in the panel**; the quick verbs write at once, under the limits
-above. When a collision sends an extract to the plan, the empty target folder of "Extract
+above. The extract verbs take every format MOCHI opens (`.mochi`, ZIP, 7z, RAR, tar, tar.gz,
+tar.zst, gz), and `--extract-here` takes several archives, each with a window of its own.
+When a collision sends an extract to the plan, the empty target folder of "Extract
 to a new folder" stays, because the plan checks an existing folder.
 
 **Single instance.** `tauri-plugin-single-instance` (official, MIT/Apache) is the first
@@ -138,6 +143,14 @@ remembers the folder; no path crosses) and `allow-quick-close`. Nothing is added
 | Flat static verbs on `.mochi` files: Open with MOCHI, Extract here, Extract to a new folder | `Software\Classes\SystemFileAssociations\.mochi\shell\MochiOpen`, `MochiExtractHere`, `MochiExtractToFolder` | yes |
 | The cascade "MOCHI" submenu (`MochiMenu`, 0.9.x) and the flat verbs of 0.1.0 (`MochiAdd`) | removed by install (an update) and uninstall | n/a |
 | Opt-in "Open with" for ZIP, 7z, RAR, TAR, TGZ, GZ | ProgID `MOCHI.Foreign`; the value `MOCHI.Foreign` under each `.ext\OpenWithProgids` | yes |
+
+**The two Extract entries (owner request 2026-12-21).** When everything selected is an
+archive by name (`.mochi`, `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tgz`, `.tar.zst`,
+`.tzst`, `.gz`; `mochi_shellext::plan::ARCHIVE_SUFFIXES`, which a test compares with the
+app's own list), the MOCHI submenu starts with "Extract Files..." (one archive;
+`--extract-to`) and "Extract Here" (up to 15; `--extract-here`), in the Windows 11 and the
+classic menu. The DLL looks at names only and reads no file. No registry key and no package
+class is added: they are entries of the existing handler. The static `.mochi` verbs stay.
 
 **The two Add entries (owner decision 2026-10-20, amending the cascade of 2026-10-16).**
 No "MOCHI" submenu: "Add to archive..." runs `mochi-desktop --add -- PATH...` (the compact
@@ -237,9 +250,10 @@ A foreign archive that arrives from the shell (the opt-in "Open with", a double-
 once MOCHI is the user's default, or a second launch) is opened for **browsing** in the
 foreign archive section, read-only and in foreign wording, by the same path as the in-app
 "Open archive" button there (plan D8); an encrypted one asks for its password in the
-window. "Extract here" and "Extract to a new folder" exist only for `.mochi`: if one reaches
-a foreign file, MOCHI extracts nothing, says so plainly, and opens the archive for
-browsing, where the Extract button shows the plan first. There are no foreign verbs.
+window. The extract verbs work on foreign archives too (owner request 2026-12-21): the
+compact window extracts through the same helper and restore engine, asks for a password if
+the files are encrypted, and hands the archive to the extract plan in the main window if a
+name is in the way.
 
 **Ubuntu (`.deb`):** the `.desktop` file (from `packaging/linux/mochi.desktop`, a
 replacement for Tauri's template so that `Exec` can end in `%f`) lists
@@ -412,7 +426,12 @@ and Windows 11 client machines check by hand:
   form (name, format, level) with the selection, and the main window stays closed; the other makes **one** archive next to it in the small window (a
   second time: `... (2).mochi`, the first untouched). **Fail:** a cascade, a third entry, three
   windows or archives for three files, or a label that differs from the archive's name.
-- Right-click a `.mochi` file: the two Add entries plus the flat "Open with MOCHI",
+- Right-click a `.zip`, `.rar`, `.7z`, `.tar.gz` and `.mochi`, one at a time, in the Windows 11
+  menu and under "Show more options": MOCHI starts with "Extract Files..." and "Extract Here".
+  "Extract Files..." opens the archive with "Extract to..." showing; "Extract Here" extracts in
+  the small window. Two archives selected: "Extract Here" only, one small window each. A `.txt`,
+  a `.docx`, or an archive together with a `.txt`: neither entry.
+- Right-click a `.mochi` file: the two Extract and the two Add entries plus the flat "Open with MOCHI",
   "Extract here" and "Extract to a new folder" (see `docs/dev/release-runbook.md` W-06).
 - Update with Explorer running (install 0.9.x over 0.9.y, then over the same version
   again): the installer finishes without a "file in use" prompt, the menu still works at
@@ -470,7 +489,7 @@ read with it). Record the result in the release notes.
   `docs/dev/release-runbook.md` section 7 sets up a test pair, 0.9.0 and 0.9.1, for it).
 - Icon artwork: the bundle uses the existing `src-tauri/icons/` set (32, 128, 256 px, `.ico`); a designed icon set is a separate task.
 - Nautilus extensions (1.x, O10). Foreign
-  formats opened from the shell are browsed (D8, T20; fixes gate-1 audit finding F1);
-  there are no foreign shell verbs (extract, add) and none is planned for 1.0.
+  formats opened from the shell are browsed (D8, T20; fixes gate-1 audit finding F1) or
+  extracted (owner request 2026-12-21); nothing is ever added to one.
 - The Tauri bundle itself is proved by CI (`package` on both platforms and
   `package smoke (ubuntu-24.04)`, green in main run 38551536791).
