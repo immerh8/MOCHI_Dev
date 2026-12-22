@@ -115,7 +115,7 @@ may ever be added: one is refused by name without echoing its value (an encrypte
 asks for its passphrase in the compact window). **The panel verbs write nothing until the
 user presses the button in the panel**; the quick verbs write at once, under the limits
 above. The extract verbs take every format MOCHI opens (`.mochi`, ZIP, 7z, RAR, tar, tar.gz,
-tar.zst, gz), and `--extract-here` takes several archives, each with a window of its own.
+tar.zst, gz), and `--extract-here` and `--extract-to-folder` take several archives, each with a window of its own.
 When a collision sends an extract to the plan, the empty target folder of "Extract
 to a new folder" stays, because the plan checks an existing folder.
 
@@ -145,12 +145,17 @@ remembers the folder; no path crosses) and `allow-quick-close`. Nothing is added
 | The cascade "MOCHI" submenu (`MochiMenu`, 0.9.x) and the flat verbs of 0.1.0 (`MochiAdd`) | removed by install (an update) and uninstall | n/a |
 | Opt-in "Open with" for ZIP, 7z, RAR, TAR, TGZ, GZ | ProgID `MOCHI.Foreign`; the value `MOCHI.Foreign` under each `.ext\OpenWithProgids` | yes |
 
-**The two Extract entries (owner request 2026-12-21).** When everything selected is an
+**The archive entries (owner requests 2026-12-21, 2026-12-22).** When everything selected is an
 archive by name (`.mochi`, `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tgz`, `.tar.zst`,
 `.tzst`, `.gz`; `mochi_shellext::plan::ARCHIVE_SUFFIXES`, which a test compares with the
-app's own list), the MOCHI submenu starts with "Extract Files..." (one archive;
-`--extract-to`) and "Extract Here" (up to 15; `--extract-here`), in the Windows 11 and the
-classic menu. The DLL looks at names only and reads no file. No registry key and no package
+app's own list), the MOCHI submenu starts with "Open with MOCHI" (one archive; `--open`),
+"Extract Files..." (one archive; `--extract-to`), Extract to "<name>\" (up to 15, for several
+"Extract each archive to separate folder"; `--extract-to-folder`) and "Extract Here" (up to 15;
+`--extract-here`), as WinRAR's does, in the Windows 11 and the
+classic menu. The DLL looks at names only and reads no file. Windows calls a
+`.zip` (on newer Windows 11 also `.7z`, `.rar`, `.tar`) a folder, because Explorer browses into it:
+`explorer.rs` `is_real_folder` tells the two apart (to 0.9.29 it did not, so these archives had Find
+and no Extract entry in the Windows 11 menu). No registry key and no package
 class is added: they are entries of the existing handler. The flat "Extract here" on `.mochi` files is gone (it was listed twice);
 "Open with MOCHI" and "Extract to a new folder" stay.
 
@@ -429,11 +434,12 @@ and Windows 11 client machines check by hand:
   second time: `... (2).mochi`, the first untouched). **Fail:** a cascade, a third entry, three
   windows or archives for three files, or a label that differs from the archive's name.
 - Right-click a `.zip`, `.rar`, `.7z`, `.tar.gz` and `.mochi`, one at a time, in the Windows 11
-  menu and under "Show more options": MOCHI starts with "Extract Files..." and "Extract Here".
+  menu and under "Show more options": MOCHI starts with "Open with MOCHI", "Extract Files...",
+  Extract to "<name>\" and "Extract Here", and has no "Find in MOCHI archives".
   "Extract Files..." opens the archive with "Extract to..." showing; "Extract Here" extracts in
-  the small window. Two archives selected: "Extract Here" only, one small window each. A `.txt`,
-  a `.docx`, or an archive together with a `.txt`: neither entry.
-- Right-click a `.mochi` file: the two Extract and the two Add entries plus the flat "Open with MOCHI",
+  the small window. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
+  a `.docx`, or an archive together with a `.txt`: none of them.
+- Right-click a `.mochi` file: the four archive and the two Add entries plus the flat "Open with MOCHI",
   and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).
 - Update with Explorer running (install 0.9.x over 0.9.y, then over the same version
   again): the installer finishes without a "file in use" prompt, the menu still works at
