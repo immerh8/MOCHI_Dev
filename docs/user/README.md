@@ -26,7 +26,8 @@ command is `verify`; this guide documents the command line.
 
 On Windows, right-clicking a file or folder offers a **MOCHI** submenu (under "Show more
 options" on Windows 11). On an archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst or gz) it starts
-with "Open with MOCHI", "Extract Files...", which opens the archive and asks which folder to extract into, and
+with "Open with MOCHI", "Extract Files...", which asks in a small window where and how to extract
+(it starts at the folder the archive is in), and
 "Extract Here", which extracts into the folder the archive is in, at once and in a small window;
 Extract to "<name>\" extracts into a new folder named after the archive. With several archives selected,
 "Extract Here" extracts each of them, and "Extract each archive to separate folder" gives each its own new folder. An encrypted archive asks for its password. On a `.mochi` file it has "Open with MOCHI" and
