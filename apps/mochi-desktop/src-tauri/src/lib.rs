@@ -35,6 +35,7 @@ pub mod route;
 pub mod scan;
 pub mod search;
 pub mod self_test;
+pub mod smart;
 pub mod speed;
 pub mod trashbin;
 pub mod update;

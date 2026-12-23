@@ -106,7 +106,9 @@ do with files already there, and a `.mochi` archive's version. It asks for the p
 password first if there is one, and writes nothing until the user presses Extract. The **quick verbs** work at once in a small compact window and do not open the main
 window (owner decision 2026-10-16; spec Annex B.3 item 9): `--extract-here` and
 `--extract-to-folder` extract the whole snapshot into the archive's folder, or into a new
-folder named for it (`<name>`, `<name> (2)`, ...); `--add-now` makes `<name>.mochi` next
+folder named for it (`<name>`, `<name> (2)`, ...); `--extract-here` makes that new folder too when
+the archive has several files or folders at its top level, and a new folder never holds only a
+folder of the same name again (`smart.rs`, owner request 2026-12-23); `--add-now` makes `<name>.mochi` next
 to the item (or `<folder>.mochi` for several, collected within 500 ms) with the Core
 profile and the Balanced preset. They never overwrite: if a name in the way exists,
 nothing is written and the extract plan opens in the main window instead. Rust parses and validates every argument (unknown option, empty, NUL,
@@ -438,7 +440,7 @@ and Windows 11 client machines check by hand:
   menu and under "Show more options": MOCHI starts with "Open with MOCHI", "Extract Files...",
   Extract to "<name>\" and "Extract Here", and has no "Find in MOCHI archives".
   "Extract Files..." opens a small Extract window (not the full program) whose folder is the one
-  the archive is in, and nothing is written until Extract; "Extract Here" extracts in the small window. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
+  the archive is in, and nothing is written until Extract; "Extract Here" extracts in the small window: one file or folder at the top level goes next to the archive, several go into a new folder named after it. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
   a `.docx`, or an archive together with a `.txt`: none of them.
 - Right-click a `.mochi` file: the four archive and the two Add entries plus the flat "Open with MOCHI",
   and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).

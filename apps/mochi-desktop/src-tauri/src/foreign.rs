@@ -42,7 +42,6 @@ use mochi_core::restore_foreign::{
     plan_foreign, FileFailure, ForeignEntry, ForeignKind, ForeignRestoreOptions, ForeignRestorer,
     ForeignTree, RefusalReason, TreeRow,
 };
-use mochi_core::storage::os::OsRestoreDir;
 use mochi_core::storage::{AttributeKind, CaseBehavior, DirectoryDurability};
 use mochi_core::{ErrorCode, MochiError, Result};
 use mochi_foreign::{
@@ -59,6 +58,7 @@ use crate::ipc::{
     ForeignSearchResult, ForeignTestReport, IpcError, JobRequest, NameText, NotExtractedView,
     PathKey,
 };
+use crate::smart::{Layout, Root};
 use crate::write::JobDone;
 
 /// Foreign archives one process keeps open at once.
@@ -530,14 +530,25 @@ impl Foreign {
         probe.accepted || !(probe.failed || refused)
     }
 
-    /// How many names extracting everything into `folder` would find taken
+    /// What the archive has at its top level.
+    pub fn layout(&self, handle: u32) -> Result<Layout> {
+        Ok(Layout::of_foreign(&core_entries(
+            &self.session(handle)?.entries,
+        )))
+    }
+
+    /// How many names extracting everything into the chosen folder would find taken
     /// (nothing is written). A quick verb never adds to or replaces what is
     /// there, so a folder that exists counts too.
-    pub fn collisions(&self, handle: u32, folder: &Path) -> Result<u64> {
+    pub fn collisions(&self, handle: u32, destination: &Destination) -> Result<u64> {
         let s = self.session(handle)?;
-        let mut root = OsRestoreDir::open(folder)?;
+        let folder = destination
+            .get()
+            .ok_or_else(|| invalid("choose the folder to extract into first"))?;
+        let entries = core_entries(&s.entries);
+        let mut root = destination.open_root(&folder, || Ok(Layout::of_foreign(&entries)))?;
         let plan = plan_foreign(
-            &core_entries(&s.entries),
+            &entries,
             &[],
             &mut root,
             mochi_core::restore::OnExisting::Keep,
@@ -663,10 +674,14 @@ impl Foreign {
                 .ok_or_else(|| invalid("choose the folder to extract into first"))?,
         };
         let wanted = selection(keys)?;
-        let mut root = OsRestoreDir::open(&folder)?;
+        let entries = core_entries(&s.entries);
+        let mut root = match &picked {
+            Some(p) => Root::plain(p)?,
+            None => destination.open_root(&folder, || Ok(Layout::of_foreign(&entries)))?,
+        };
         // Looked at as "Replace" would (see `extract::plan`). Nothing is written.
         let plan = plan_foreign(
-            &core_entries(&s.entries),
+            &entries,
             &wanted,
             &mut root,
             mochi_core::restore::OnExisting::Replace,
@@ -755,6 +770,7 @@ impl Foreign {
         match self.plan(destination, Some(folder), handle, keys) {
             Ok(p) => {
                 destination.record_under(parent.to_path_buf());
+                destination.named_for_archive(&s.path);
                 Ok(p)
             }
             Err(e) => {
@@ -897,8 +913,10 @@ impl Foreign {
         let folder = destination
             .get()
             .ok_or_else(|| invalid("choose the folder to extract into first"))?;
-        let root = OsRestoreDir::open(&folder)?.with_set_aside(crate::trashbin::set_aside());
         let entries = core_entries(&s.entries);
+        let root = destination
+            .open_root(&folder, || Ok(Layout::of_foreign(&entries)))?
+            .with_set_aside(crate::trashbin::set_aside());
         let options = ForeignRestoreOptions {
             refuse_on_exceptions: on_conflict == ConflictChoice::Stop,
             skip_file_sync: crate::speed::skip_file_sync(),
@@ -1005,7 +1023,7 @@ impl Foreign {
 
 /// Feeds what the helper streams into the restorer, one file at a time.
 struct RestoreSink<'a, 'c, 'j> {
-    restorer: &'a mut ForeignRestorer<'c, 'j, OsRestoreDir>,
+    restorer: &'a mut ForeignRestorer<'c, 'j, Root>,
     ctx: &'a JobContext<'j>,
     /// How each delivered file ended, in the format's own words, with counts.
     seen: &'a mut BTreeMap<String, u64>,

@@ -1664,7 +1664,7 @@ mod tests {
         l.inner.quick.watch(compact.clone());
         let dir = tempfile::tempdir().unwrap();
         let zip = dir.path().join("photos.zip");
-        std::fs::copy(fx("basic_infozip.zip"), &zip).unwrap();
+        std::fs::copy(fx("zip64_forced.zip"), &zip).unwrap();
         let run = || {
             l.handle_now(Ok(Launch {
                 verb: Verb::ExtractHere,
