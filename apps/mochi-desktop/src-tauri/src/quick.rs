@@ -1461,6 +1461,8 @@ impl Quick {
         // name in the way sends the user to the plan, which offers the choices.
         let (pre, _entries) =
             preflight_selected(&head, &[], &mut root, mochi_core::restore::OnExisting::Keep)?;
+        // On Windows an open root keeps its folder from being removed (`Place::tidy`).
+        drop(root);
         let collisions = pre
             .exceptions
             .iter()
@@ -2559,6 +2561,8 @@ mod tests {
                 .extract_open(&main, action, &path, &summary, &token)
                 .unwrap_err();
             assert_eq!(e.code, ErrorCode::Cancelled);
+            assert!(!dir.path().join("docs").exists(), "{action:?}");
+            main.archives.close(summary.handle);
             std::fs::remove_file(&path).unwrap();
             assert!(tree(dir.path()).is_empty());
         }
