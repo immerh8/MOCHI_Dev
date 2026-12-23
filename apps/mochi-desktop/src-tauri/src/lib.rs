@@ -223,6 +223,10 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::quick_close,
             commands::quick_choose_location,
             commands::quick_add_submit,
+            commands::quick_extract_preview,
+            commands::quick_extract_browse,
+            commands::quick_extract_plan,
+            commands::quick_extract_start,
             commands::quick_set_open_folder,
             commands::quick_rename_folder,
             commands::quick_move_folder,
@@ -402,6 +406,7 @@ impl quick::WindowHost for Windows {
             // Room for "Open the folder when done" and the rename row after an extraction.
             quick::QuickSize::Compact => (460.0, 340.0),
             quick::QuickSize::Form => (480.0, 470.0),
+            quick::QuickSize::Extract => (500.0, 380.0),
         };
         if let Some(window) = self.app.get_webview_window(label) {
             let _ = window.set_size(tauri::LogicalSize::new(width, height));

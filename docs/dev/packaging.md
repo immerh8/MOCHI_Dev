@@ -100,9 +100,10 @@ Defined in `tauri.conf.json` (`bundle.fileAssociations`, the NSIS `installerHook
 **The command line** (`mochi-desktop [VERB] [--] PATH...`): no verb or `--open` opens
 `PATH` read-only (what a file manager passes); `--add` opens the compact "Add to archive"
 form (name, format, level, `.mochi` options; owner decision 2026-10-20); `--extract-to`
-("Extract Files...", owner request 2026-12-21) opens `PATH` in an archive window with
-"Extract to..." showing, after its passphrase or password if it needs one, and writes
-nothing until the user presses Extract there. The **quick verbs** work at once in a small compact window and do not open the main
+("Extract Files...", owner requests 2026-12-21 and 2026-12-23) opens a compact form too: the
+folder (it starts at the one the archive is in), a new folder named after the archive, what to
+do with files already there, and a `.mochi` archive's version. It asks for the passphrase or
+password first if there is one, and writes nothing until the user presses Extract. The **quick verbs** work at once in a small compact window and do not open the main
 window (owner decision 2026-10-16; spec Annex B.3 item 9): `--extract-here` and
 `--extract-to-folder` extract the whole snapshot into the archive's folder, or into a new
 folder named for it (`<name>`, `<name> (2)`, ...); `--add-now` makes `<name>.mochi` next
@@ -436,8 +437,8 @@ and Windows 11 client machines check by hand:
 - Right-click a `.zip`, `.rar`, `.7z`, `.tar.gz` and `.mochi`, one at a time, in the Windows 11
   menu and under "Show more options": MOCHI starts with "Open with MOCHI", "Extract Files...",
   Extract to "<name>\" and "Extract Here", and has no "Find in MOCHI archives".
-  "Extract Files..." opens the archive with "Extract to..." showing; "Extract Here" extracts in
-  the small window. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
+  "Extract Files..." opens a small Extract window (not the full program) whose folder is the one
+  the archive is in, and nothing is written until Extract; "Extract Here" extracts in the small window. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
   a `.docx`, or an archive together with a `.txt`: none of them.
 - Right-click a `.mochi` file: the four archive and the two Add entries plus the flat "Open with MOCHI",
   and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).
