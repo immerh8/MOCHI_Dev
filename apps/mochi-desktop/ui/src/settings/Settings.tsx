@@ -11,6 +11,7 @@ import { Language } from "./Language";
 import { Motion } from "./Motion";
 import { SettingGroup } from "./Row";
 import { Speed } from "./Speed";
+import { Theme } from "./Theme";
 
 export type SettingsTab = "general" | "extraction" | "performance" | "updates" | "privacy";
 
@@ -71,6 +72,7 @@ export function Settings() {
           <>
             <Language />
             <SettingGroup>
+              <Theme />
               <Motion />
             </SettingGroup>
           </>
