@@ -155,7 +155,7 @@ fn text_of(data: &[u8]) -> Option<PreviewView> {
 
 fn utf16(data: &[u8], unit: fn([u8; 2]) -> u16) -> PreviewView {
     let mut text = String::new();
-    let mut lossy = data.len() % 2 != 0;
+    let mut lossy = !data.len().is_multiple_of(2);
     let mut truncated = false;
     let units = data.chunks_exact(2).map(|c| unit([c[0], c[1]]));
     for c in char::decode_utf16(units) {
