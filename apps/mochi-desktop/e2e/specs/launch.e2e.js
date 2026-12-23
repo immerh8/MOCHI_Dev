@@ -265,10 +265,18 @@ describe("a second launch", () => {
   it("'Extract here' replaces nothing: a name in the way writes nothing and opens the plan in a new window", async () => {
     const dir = path.join(work, "collide");
     mkdirSync(dir);
-    const archive = path.join(dir, "again.mochi");
-    copyFileSync(fixture, archive);
+    // An archive with only the folder "docs" in it (one with several files or folders at its top
+    // level would get a folder of its own, where nothing is in the way).
+    const docs = path.join(dir, "docs");
+    mkdirSync(docs);
+    writeFileSync(path.join(docs, "a.txt"), "alpha");
+    expect((await secondLaunch(["--add-now", "--", docs])).code).toBe(0);
+    await switchToWindowWith("quick-result", 60_000, "docs.mochi");
+    await closeQuickWindow(mainWindow);
+    const archive = path.join(dir, "docs.mochi");
     // A file where the archive has the folder "docs".
-    writeFileSync(path.join(dir, "docs"), "mine");
+    rmSync(docs, { recursive: true });
+    writeFileSync(docs, "mine");
     const ended = await secondLaunch(["--extract-here", "--", archive]);
     expect(ended.code).toBe(0);
     await switchToWindowWith("quick-result");
@@ -281,7 +289,7 @@ describe("a second launch", () => {
     // The panel asks (a file is where the archive has a folder): the folder is named in the
     // question, and its whole path is the question's tooltip.
     await expect($('[data-testid="extract-choices-title"]')).toHaveAttribute("title", dir);
-    expect(readdirSync(dir).sort()).toEqual(["again.mochi", "docs"]);
+    expect(readdirSync(dir).sort()).toEqual(["docs", "docs.mochi"]);
     expect(readFileSync(path.join(dir, "docs"), "utf8")).toBe("mine");
     await $('[data-testid="extract-close"]').click();
     await switchToWindowWith("quick-result");
@@ -571,7 +579,8 @@ describe("a second launch", () => {
   });
 
   // Owner request 2026-12-21: "Extract Here" and "Extract Files..." on every archive MOCHI opens.
-  it("'Extract Here' on a ZIP extracts at once in a compact window", async () => {
+  // Owner request 2026-12-23: its files are loose, so they get a folder of their own.
+  it("'Extract Here' on a ZIP extracts at once in a compact window, loose files into a new folder", async () => {
     const dir = path.join(work, "zip-here");
     mkdirSync(dir);
     const zip = path.join(dir, "verb.zip");
@@ -579,7 +588,33 @@ describe("a second launch", () => {
     expect((await secondLaunch(["--extract-here", "--", zip])).code).toBe(0);
     await switchToWindowWith("quick-result", 60_000, "Extracted");
     await expect($('[data-testid="quick-title"]')).toHaveText(expect.stringContaining("verb.zip"));
-    expect(readdirSync(dir).length).toBeGreaterThan(1);
+    expect(readdirSync(dir).sort()).toEqual(["verb", "verb.zip"]);
+    expect(readdirSync(path.join(dir, "verb")).sort()).toEqual(["a.txt", "empty", "sub"]);
+    await closeQuickWindow(mainWindow);
+  });
+
+  // Owner request 2026-12-23: "trip.mochi" with only the folder "trip" in it.
+  it("an archive of one folder is extracted without making that folder twice", async () => {
+    const dir = path.join(work, "one-folder");
+    const trip = path.join(dir, "trip");
+    mkdirSync(trip, { recursive: true });
+    writeFileSync(path.join(trip, "a.txt"), "alpha");
+    expect((await secondLaunch(["--add-now", "--", trip])).code).toBe(0);
+    await switchToWindowWith("quick-result", 60_000, "trip.mochi");
+    await closeQuickWindow(mainWindow);
+    const archive = path.join(dir, "trip.mochi");
+    rmSync(trip, { recursive: true });
+
+    expect((await secondLaunch(["--extract-here", "--", archive])).code).toBe(0);
+    await switchToWindowWith("quick-result", 60_000, "Extracted");
+    expect(readdirSync(dir).sort()).toEqual(["trip", "trip.mochi"]);
+    expect(readdirSync(trip)).toEqual(["a.txt"]);
+    await closeQuickWindow(mainWindow);
+
+    // The name is taken now: a new folder with a number, with the files right in it.
+    expect((await secondLaunch(["--extract-to-folder", "--", archive])).code).toBe(0);
+    await switchToWindowWith("quick-result", 60_000, "trip (2)");
+    expect(readdirSync(path.join(dir, "trip (2)"))).toEqual(["a.txt"]);
     await closeQuickWindow(mainWindow);
   });
 

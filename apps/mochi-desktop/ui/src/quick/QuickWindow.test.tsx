@@ -637,7 +637,7 @@ test("'Open the folder when done' shows the saved choice, is sent to Rust when c
   b.send({ event: "started", action: "extract_here", subject: name("a.mochi"), items: 1, open_folder: true });
   b.send(extracted({ action: "extract_here", movable: false }));
   expect(await screen.findByTestId("quick-opened")).toHaveTextContent("opened in the file manager");
-  // Extract here wrote into the archive's own folder: nothing to rename or move.
+  // An archive of one folder went next to the archive: nothing to rename or move.
   expect(screen.queryByTestId("quick-rename")).toBeNull();
 });
 

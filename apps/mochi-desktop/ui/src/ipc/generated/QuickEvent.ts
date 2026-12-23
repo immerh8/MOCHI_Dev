@@ -78,8 +78,8 @@ output_bytes: number,
  */
 opened_folder: boolean, 
 /**
- * The folder can be renamed or moved from the result: it is the new
- * folder "Extract to new folder" made.
+ * The folder can be renamed or moved from the result: it is a new
+ * folder that this job made.
  */
 movable: boolean, 
 /**

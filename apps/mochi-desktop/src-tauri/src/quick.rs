@@ -20,6 +20,10 @@
 //!   `<name> (2).mochi`, … and creation itself refuses an existing name
 //!   (`DESTINATION_EXISTS`), so a file that appears in between is not
 //!   replaced either.
+//! * **"Extract here" does not scatter (owner request 2026-12-23, `smart.rs`).** An
+//!   archive with one file or one folder at its top level is extracted next to it; one
+//!   with several gets a new folder, made as "Extract to new folder" makes it. A new
+//!   folder that would hold only a folder of the same name takes that folder's place.
 //! * **The default profile and preset only** for "Add to archive" (`--add-now`):
 //!   Core profile (not TAR compatible, not encrypted, no recovery record),
 //!   Balanced compression. Choosing anything else is "Add to archive…"
@@ -59,11 +63,11 @@
 //! * **After an extraction (owner request 2026-11-09).** The folder extracted
 //!   into opens in a new file-manager window when the job is done, unless the
 //!   user turned that off ("Open the folder when done", one choice shared
-//!   with the archive windows, `afterextract.rs`). A folder that "Extract to
-//!   new folder" made can then be renamed or moved from the result, with a no-replace
+//!   with the archive windows, `afterextract.rs`). A new folder that the job
+//!   made can then be renamed or moved from the result, with a no-replace
 //!   rename on the same volume ([`rename_no_replace`]): an existing name is
 //!   refused, nothing is copied, and only that folder (the one this job made)
-//!   can be renamed or moved, never the folder an "Extract here" wrote into.
+//!   can be renamed or moved, never a folder that was there before.
 //! * **Honest results (spec §23.3).** A new archive is a `LOCAL_COMMITTED`
 //!   commit on this computer, and the result says no more. An extraction is
 //!   not a verification. A cancelled extraction leaves the files already
@@ -91,7 +95,7 @@ use mochi_core::job::{CancellationToken, JobContext, ProgressEvent, ProgressSink
 use mochi_core::keys::KeySession;
 use mochi_core::publish::ReadOptions;
 use mochi_core::restore::{preflight_selected, ExceptionKind};
-use mochi_core::storage::os::{rename_no_replace, OsRestoreDir};
+use mochi_core::storage::os::rename_no_replace;
 use mochi_core::{ErrorCode, MochiError, Result};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -104,6 +108,7 @@ use crate::ipc::{
     ArchiveFormat, ArchiveSummary, CommitView, CompressionPreset, ConflictChoice, ExtractPlan,
     ExtractReport, ForeignArchiveSummary, IpcError, JobRequest, NameText, Secret,
 };
+use crate::smart::Layout;
 use crate::write::{JobDone, Services, Staging};
 
 /// Events kept for a window that is not listening yet.
@@ -235,8 +240,8 @@ pub enum QuickEvent {
         /// The folder was opened in the file manager (an extraction, with
         /// "Open the folder when done" on).
         opened_folder: bool,
-        /// The folder can be renamed or moved from the result: it is the new
-        /// folder "Extract to new folder" made.
+        /// The folder can be renamed or moved from the result: it is a new
+        /// folder that this job made.
         movable: bool,
         /// Extracted from a ZIP, 7z, RAR or tar: its files were checked only by
         /// what that format has.
@@ -414,6 +419,24 @@ struct FormSubject {
     versions: Vec<CommitView>,
 }
 
+/// Where a quick extraction goes.
+struct Place {
+    folder: PathBuf,
+    /// `folder` is new, made for this extraction: it can be renamed or moved afterwards.
+    made: bool,
+    destination: Destination,
+}
+
+impl Place {
+    /// The extraction stopped: a folder made for it goes again if it is still empty.
+    fn tidy(&self) {
+        if self.made {
+            // Fails, and changes nothing, when there is anything in it.
+            let _ = std::fs::remove_dir(&self.folder);
+        }
+    }
+}
+
 /// What OK hands the worker.
 struct Submit {
     paths: Vec<PathBuf>,
@@ -438,7 +461,7 @@ struct Control {
     extract_form: Option<ExtractForm>,
     /// What "Show in folder" opens.
     folder: Option<PathBuf>,
-    /// The new folder the last "Extract to new folder" made and filled: the
+    /// The new folder the last quick extraction made and filled: the
     /// only folder Rename and Move to… act on.
     made: Option<PathBuf>,
 }
@@ -1231,9 +1254,14 @@ impl Quick {
             extract::validate(main.archives(), destination, &request)?;
             extract::run(main.archives(), destination, &request, &ctx)?
         };
+        let place = Place {
+            folder,
+            made: false,
+            destination: Destination::default(),
+        };
         self.extracted(
             QuickAction::ExtractTo,
-            &folder,
+            &place,
             done.extract.map(|r| *r),
             foreign,
         )
@@ -1414,38 +1442,27 @@ impl Quick {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .ok_or_else(|| invalid("the archive has no folder to extract into"))?;
-        let folder = match action {
-            QuickAction::ExtractHere => parent.to_path_buf(),
-            QuickAction::ExtractToFolder => {
-                let stem = path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| invalid("the archive has no name to make a folder from"))?;
-                create_unique_dir(parent, &stem)?
-            }
-            QuickAction::Add | QuickAction::ExtractTo => {
-                return Err(invalid("not a quick extract"))
-            }
-        };
-        lock(&self.control).folder = Some(folder.clone());
         let seq = summary
             .commits
             .last()
             .and_then(|c| u32::try_from(c.seq).ok())
             .ok_or_else(|| invalid("the archive has no commits"))?;
-        let destination = Destination::default();
-        destination.set(folder.clone());
+        let (_src, head, _opts) = archives.open_for_read(summary.handle, u64::from(seq))?;
+        let layout = Layout::of_snapshot(&head)?;
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+        let place = self.place(action, parent, stem, &layout)?;
+        let folder = place.folder.clone();
         // Look at the whole snapshot before writing anything. Only a name that
         // is already taken (or that the folder treats as another entry's) sends
         // the user to the plan; a name this file system cannot hold is skipped
         // by the engine and listed in the result.
-        let (_src, head, _opts) = archives.open_for_read(summary.handle, u64::from(seq))?;
-        let mut root = OsRestoreDir::open(&folder)?;
+        let mut root = place.destination.open_root(&folder, || Ok(layout))?;
         // Keep: a quick verb never adds to or replaces what is there; any
         // name in the way sends the user to the plan, which offers the choices.
         let (pre, _entries) =
             preflight_selected(&head, &[], &mut root, mochi_core::restore::OnExisting::Keep)?;
+        // On Windows an open root keeps its folder from being removed (`Place::tidy`).
+        drop(root);
         let collisions = pre
             .exceptions
             .iter()
@@ -1466,26 +1483,66 @@ impl Quick {
             keys: Vec::new(),
             on_conflict: ConflictChoice::SkipConflicts,
         };
-        extract::validate(archives, &destination, &request)?;
+        extract::validate(archives, &place.destination, &request)?;
         let progress = Forward(self);
         let ctx = JobContext {
             progress: &progress,
             cancel: token,
         };
-        let done = extract::run(archives, &destination, &request, &ctx)?;
-        self.extracted(action, &folder, done.extract.map(|r| *r), false)
+        let done = extract::run(archives, &place.destination, &request, &ctx)
+            .inspect_err(|_| place.tidy())?;
+        self.extracted(action, &place, done.extract.map(|r| *r), false)
     }
 
-    /// The result of an extraction into `folder`.
+    /// Where a quick extraction goes: next to the archive, or into a new folder named
+    /// `stem` there. "Extract Here" gets the new folder too when the archive has several
+    /// files or folders at its top level, which would otherwise be scattered.
+    fn place(
+        &self,
+        action: QuickAction,
+        parent: &Path,
+        stem: Option<String>,
+        layout: &Layout,
+    ) -> Result<Place> {
+        let own_folder = match action {
+            QuickAction::ExtractHere => layout.scatters(),
+            QuickAction::ExtractToFolder => true,
+            QuickAction::Add | QuickAction::ExtractTo => {
+                return Err(invalid("not a quick extract"))
+            }
+        };
+        let destination = Destination::default();
+        let folder = if own_folder {
+            let stem = stem
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| invalid("the archive has no name to make a folder from"))?;
+            let folder = create_unique_dir(parent, &stem)?;
+            destination.set(folder.clone());
+            destination.named_for(stem);
+            folder
+        } else {
+            destination.set(parent.to_path_buf());
+            parent.to_path_buf()
+        };
+        lock(&self.control).folder = Some(folder.clone());
+        Ok(Place {
+            folder,
+            made: own_folder,
+            destination,
+        })
+    }
+
+    /// The result of an extraction into `place`.
     fn extracted(
         &self,
         action: QuickAction,
-        folder: &Path,
+        place: &Place,
         report: Option<ExtractReport>,
         foreign: bool,
     ) -> Result<QuickEvent> {
         let view = report.ok_or_else(|| invalid("the extraction produced no report"))?;
-        let movable = action == QuickAction::ExtractToFolder;
+        let folder = place.folder.as_path();
+        let movable = place.made;
         if movable {
             lock(&self.control).made = Some(folder.to_path_buf());
         }
@@ -1556,30 +1613,18 @@ impl Quick {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .ok_or_else(|| invalid("the archive has no folder to extract into"))?;
-        let folder = match action {
-            QuickAction::ExtractHere => parent.to_path_buf(),
-            QuickAction::ExtractToFolder => {
-                let stem = path
-                    .file_name()
-                    .and_then(|n| extract::folder_stem(&n.to_string_lossy()))
-                    .ok_or_else(|| invalid("the archive has no name to make a folder from"))?;
-                create_unique_dir(parent, &stem)?
-            }
-            QuickAction::Add | QuickAction::ExtractTo => {
-                return Err(invalid("not a quick extract"))
-            }
-        };
-        lock(&self.control).folder = Some(folder.clone());
-        let conflicts = foreign.collisions(summary.handle, &folder)?;
+        let stem = path
+            .file_name()
+            .and_then(|n| extract::folder_stem(&n.to_string_lossy()));
+        let place = self.place(action, parent, stem, &foreign.layout(summary.handle)?)?;
+        let conflicts = foreign.collisions(summary.handle, &place.destination)?;
         if conflicts > 0 {
-            main.hand_over_foreign(summary, folder.clone());
+            main.hand_over_foreign(summary, place.folder.clone());
             return Ok(QuickEvent::Fallback {
                 conflicts,
-                destination: path_text(&folder),
+                destination: path_text(&place.folder),
             });
         }
-        let destination = Destination::default();
-        destination.set(folder.clone());
         // As for `.mochi`: a name that appears after the look is skipped and
         // reported, never replaced.
         let request = JobRequest::ExtractForeign {
@@ -1587,14 +1632,16 @@ impl Quick {
             keys: Vec::new(),
             on_conflict: ConflictChoice::SkipConflicts,
         };
-        foreign.validate(&destination, &request)?;
+        foreign.validate(&place.destination, &request)?;
         let progress = Forward(self);
         let ctx = JobContext {
             progress: &progress,
             cancel: token,
         };
-        let done = foreign.run(&destination, &request, &ctx)?;
-        self.extracted(action, &folder, done.extract.map(|r| *r), true)
+        let done = foreign
+            .run(&place.destination, &request, &ctx)
+            .inspect_err(|_| place.tidy())?;
+        self.extracted(action, &place, done.extract.map(|r| *r), true)
     }
 
     fn add(&self, paths: &[PathBuf], token: &CancellationToken) -> Result<QuickEvent> {
@@ -2080,7 +2127,15 @@ mod tests {
         )
         .unwrap();
         let mut tx = Transaction::new();
+        let mut folders = std::collections::BTreeSet::new();
         for (n, bytes) in files {
+            // A `.mochi` archive lists every folder.
+            for (at, _) in n.match_indices('/') {
+                if folders.insert(&n[..at]) {
+                    let path = ArchivePath::from_stored(&n.as_bytes()[..at]).unwrap();
+                    tx.put_dir(path, Attributes::default());
+                }
+            }
             tx.put_file(
                 ArchivePath::from_stored(n.as_bytes()).unwrap(),
                 bytes.to_vec(),
@@ -2136,7 +2191,7 @@ mod tests {
         let path = archive(
             dir.path(),
             "docs.mochi",
-            &[("a.txt", b"alpha"), ("b.txt", b"bravo")],
+            &[("in/a.txt", b"alpha"), ("in/b.txt", b"bravo")],
         );
         let (q, host, sink) = quick();
         let main = Main::default();
@@ -2163,7 +2218,10 @@ mod tests {
             panic!("{events:?}")
         };
         assert_eq!((files, skipped, status), (2, 0, None));
-        assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"alpha");
+        assert_eq!(
+            std::fs::read(dir.path().join("in/a.txt")).unwrap(),
+            b"alpha"
+        );
         assert_eq!(main.archives.open_count(), 0, "the handle is closed");
         assert_eq!(host.calls.lock().unwrap()[0], "show_quick Compact");
         // "Show in folder" opens the folder Rust remembers.
@@ -2250,9 +2308,10 @@ mod tests {
         let path = archive(
             dir.path(),
             "docs.mochi",
-            &[("a.txt", b"alpha"), ("b.txt", b"bravo")],
+            &[("in/a.txt", b"alpha"), ("in/b.txt", b"bravo")],
         );
-        std::fs::write(dir.path().join("b.txt"), b"mine").unwrap();
+        std::fs::create_dir(dir.path().join("in")).unwrap();
+        std::fs::write(dir.path().join("in/b.txt"), b"mine").unwrap();
         let (q, _host, sink) = quick();
         let main = Main::default();
         q.run(
@@ -2268,14 +2327,245 @@ mod tests {
         assert_eq!(conflicts, 1);
         // Nothing at all was written, not even the file without a collision,
         // and the user's file is as it was.
-        assert!(!dir.path().join("a.txt").exists());
-        assert_eq!(std::fs::read(dir.path().join("b.txt")).unwrap(), b"mine");
+        assert!(!dir.path().join("in/a.txt").exists());
+        assert_eq!(std::fs::read(dir.path().join("in/b.txt")).unwrap(), b"mine");
         let handed = main.handed.lock().unwrap().clone();
         assert_eq!(
             handed,
             vec![("docs.mochi".to_owned(), dir.path().to_path_buf())]
         );
         assert_eq!(main.archives.open_count(), 1, "kept open for the plan");
+    }
+
+    /// Every file and folder under `dir`, as `/`-separated paths, sorted.
+    fn tree(dir: &Path) -> Vec<String> {
+        fn walk(dir: &Path, at: &str, out: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let e = e.unwrap();
+                let name = format!("{at}{}", e.file_name().to_string_lossy());
+                if e.file_type().unwrap().is_dir() {
+                    walk(&e.path(), &format!("{name}/"), out);
+                }
+                out.push(name);
+            }
+        }
+        let mut out = Vec::new();
+        walk(dir, "", &mut out);
+        out.sort();
+        out
+    }
+
+    /// A ZIP of `files`, written by the app itself.
+    fn zip(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+        let source = tempfile::tempdir().unwrap();
+        for (n, bytes) in files {
+            let p = source.path().join(n);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, bytes).unwrap();
+        }
+        let top: Vec<PathBuf> = std::fs::read_dir(source.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        let services = Services::default();
+        services.staging.add(&top);
+        services.staging.set_format(ArchiveFormat::Zip);
+        let target = dir.join(name);
+        Quick::new()
+            .create_at(
+                &services,
+                &JobRequest::ExportArchive {
+                    format: ArchiveFormat::Zip,
+                    level: CompressionPreset::Balanced,
+                },
+                &target,
+                &[],
+                &CancellationToken::new(),
+            )
+            .unwrap();
+        target
+    }
+
+    /// Run a quick extraction of `path` to its end.
+    fn extracted_by(action: QuickAction, path: &Path) -> (Arc<Quick>, QuickEvent, Main) {
+        let (q, _host, sink) = quick();
+        let main = Main::default();
+        main.foreign.set_helper(crate::launch::test_helper());
+        let path = path.to_path_buf();
+        q.run(&QuickJob::Extract { action, path }, &main);
+        (q, last(&sink), main)
+    }
+
+    const LOOSE: &[(&str, &[u8])] = &[("a.txt", b"alpha"), ("sub/b.txt", b"bravo")];
+    const DOCS: &[(&str, &[u8])] = &[("docs/a.txt", b"alpha"), ("docs/sub/b.txt", b"bravo")];
+
+    #[test]
+    fn extract_here_gives_loose_files_a_folder_of_their_own() {
+        for foreign in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = if foreign {
+                zip(dir.path(), "pack.zip", LOOSE)
+            } else {
+                archive(dir.path(), "pack.mochi", LOOSE)
+            };
+            let archive_name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            // A file of the user's with one of the names is not in the way.
+            std::fs::write(dir.path().join("a.txt"), b"mine").unwrap();
+            for folder in ["pack", "pack (2)"] {
+                let (q, done, main) = extracted_by(QuickAction::ExtractHere, &path);
+                let QuickEvent::Done {
+                    name,
+                    files,
+                    skipped,
+                    movable,
+                    ..
+                } = done
+                else {
+                    panic!("{done:?}")
+                };
+                assert_eq!((name.text.as_str(), files, skipped), (folder, 2, 0));
+                assert_eq!(
+                    tree(&dir.path().join(folder)),
+                    ["a.txt", "sub", "sub/b.txt"]
+                );
+                assert!(main.handed.lock().unwrap().is_empty());
+                // The folder is this job's own, so it can be renamed.
+                assert!(movable);
+                if folder == "pack (2)" {
+                    q.rename_folder("renamed").unwrap();
+                }
+            }
+            assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"mine");
+            let mut top: Vec<String> = tree(dir.path());
+            top.retain(|n| !n.contains('/'));
+            assert_eq!(top, ["a.txt", "pack", archive_name.as_str(), "renamed"]);
+        }
+    }
+
+    #[test]
+    fn extract_here_adds_no_folder_around_a_single_file_or_folder() {
+        for foreign in [false, true] {
+            for (files, there) in [
+                (
+                    DOCS,
+                    &["docs", "docs/a.txt", "docs/sub", "docs/sub/b.txt"][..],
+                ),
+                (&[("one.txt", &b"alpha"[..])][..], &["one.txt"][..]),
+            ] {
+                let dir = tempfile::tempdir().unwrap();
+                let path = if foreign {
+                    zip(dir.path(), "pack.zip", files)
+                } else {
+                    archive(dir.path(), "pack.mochi", files)
+                };
+                let (_q, done, _main) = extracted_by(QuickAction::ExtractHere, &path);
+                assert!(
+                    matches!(done, QuickEvent::Done { movable: false, .. }),
+                    "{done:?}"
+                );
+                std::fs::remove_file(&path).unwrap();
+                assert_eq!(tree(dir.path()), there);
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_folder_does_not_hold_the_same_folder_again() {
+        for foreign in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let make = |name: &str, files| {
+                if foreign {
+                    zip(dir.path(), &format!("{name}.zip"), files)
+                } else {
+                    archive(dir.path(), &format!("{name}.mochi"), files)
+                }
+            };
+            let path = make("docs", DOCS);
+            // The second time the name is taken: a numbered folder, just as flat.
+            for folder in ["docs", "docs (2)"] {
+                let (_q, done, _main) = extracted_by(QuickAction::ExtractToFolder, &path);
+                let QuickEvent::Done { name, skipped, .. } = &done else {
+                    panic!("{done:?}")
+                };
+                assert_eq!((name.text.as_str(), *skipped), (folder, 0));
+                assert_eq!(
+                    tree(&dir.path().join(folder)),
+                    ["a.txt", "sub", "sub/b.txt"]
+                );
+            }
+            // A folder of another name, and one that is not alone, stay as they are.
+            let other = make("other", DOCS);
+            extracted_by(QuickAction::ExtractToFolder, &other);
+            assert_eq!(tree(&dir.path().join("other"))[0], "docs");
+            let mixed = make("sub", LOOSE);
+            extracted_by(QuickAction::ExtractToFolder, &mixed);
+            assert_eq!(
+                tree(&dir.path().join("sub")),
+                ["a.txt", "sub", "sub/b.txt"],
+                "sub/sub/b.txt: the folder is not the archive's only entry"
+            );
+        }
+    }
+
+    #[test]
+    fn the_extract_form_does_not_make_the_same_folder_twice() {
+        for foreign in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let out = tempfile::tempdir().unwrap();
+            let path = if foreign {
+                zip(dir.path(), "docs.zip", DOCS)
+            } else {
+                archive(dir.path(), "docs.mochi", DOCS)
+            };
+            let (q, _host, sink) = quick();
+            let (worker, main) = open_extract(&q, &sink, &path);
+            let plan = q
+                .plan_extract(&into(out.path(), true, 0), &main.archives, &main.foreign)
+                .unwrap();
+            assert_eq!((plan.existing_total, plan.conflicts_total), (0, 0));
+            q.start_extract(ConflictChoice::AddNew).unwrap();
+            worker.join().unwrap();
+            assert!(
+                matches!(
+                    last(&sink),
+                    QuickEvent::Done {
+                        files: 2,
+                        skipped: 0,
+                        ..
+                    }
+                ),
+                "{:?}",
+                sink.events()
+            );
+            assert_eq!(
+                tree(out.path()),
+                ["docs", "docs/a.txt", "docs/sub", "docs/sub/b.txt"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_folder_made_for_an_extraction_that_stops_at_once_goes_again() {
+        let dir = tempfile::tempdir().unwrap();
+        for (action, files) in [
+            (QuickAction::ExtractHere, LOOSE),
+            (QuickAction::ExtractToFolder, DOCS),
+        ] {
+            let path = archive(dir.path(), "docs.mochi", files);
+            let (q, _host, _sink) = quick();
+            let main = Main::default();
+            let summary = main.archives.open(&path, ReadOptions::default()).unwrap();
+            let token = CancellationToken::new();
+            token.cancel();
+            let e = q
+                .extract_open(&main, action, &path, &summary, &token)
+                .unwrap_err();
+            assert_eq!(e.code, ErrorCode::Cancelled);
+            assert!(!dir.path().join("docs").exists(), "{action:?}");
+            main.archives.close(summary.handle);
+            std::fs::remove_file(&path).unwrap();
+            assert!(tree(dir.path()).is_empty());
+        }
     }
 
     #[test]
