@@ -63,10 +63,17 @@ open = "5"
 # from Rust on a path the restore engine checked; the webview gets no
 # permission. MIT.
 trash = "5"
-# Starts the operating system's drag of files out of the main window (Rust
-# only, `dragout`): Apache-2.0 OR MIT, by CrabNebula (the crate behind
-# tauri-plugin-drag, which is NOT used: the webview gets no plugin command
-# and never names a path). Windows: OLE `DoDragDrop`; Linux: GTK drag source.
+
+# Dragging entries out of the main window (Rust only, `dragout`; the webview
+# gets no plugin command and never names a path).
+# Windows: our own drag source, because the drag starts before the files are
+# extracted and a drop has to wait for them.
+[target.'cfg(windows)'.dependencies]
+mochi-dragsource = { path = "../../../crates/mochi-dragsource" }
+
+# Linux: a GTK drag source. Apache-2.0 OR MIT, by CrabNebula (the crate behind
+# tauri-plugin-drag, which is NOT used).
+[target.'cfg(not(windows))'.dependencies]
 drag = "2.1.1"
 
 [dev-dependencies]

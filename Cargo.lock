@@ -3015,6 +3015,7 @@ dependencies = [
  "drag",
  "getrandom 0.3.4",
  "mochi-core",
+ "mochi-dragsource",
  "mochi-export",
  "mochi-foreign",
  "mochi-format",
@@ -3032,6 +3033,15 @@ dependencies = [
  "trash",
  "ts-rs",
  "zeroize",
+]
+
+[[package]]
+name = "mochi-dragsource"
+version = "0.9.30"
+dependencies = [
+ "tempfile",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]

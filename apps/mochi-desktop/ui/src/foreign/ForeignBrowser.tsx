@@ -464,7 +464,10 @@ export function ForeignBrowser() {
       if (handle === null || row.key === null) return null;
       const inSel = sel.rows.some((x) => x.key === row.key);
       const keys = inSel ? sel.rows.flatMap((x) => (x.key === null ? [] : [x.key])) : [row.key];
-      return dragOutForeign(handle, keys).catch((e: unknown) => setError(errorText(t("browser.dragFailed"), e)));
+      const words = { title: t("browser.dragTitle"), line: t("browser.dragLine") };
+      return dragOutForeign(handle, keys, words).catch((e: unknown) =>
+        setError(errorText(t("browser.dragFailed"), e)),
+      );
     };
   const folderDrag = useDragOut(dragFrom(folderSel));
   const hitDrag = useDragOut(dragFrom(hitSel));

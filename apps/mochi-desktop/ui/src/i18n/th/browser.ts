@@ -6,6 +6,8 @@ export const browser = {
   "browser.versionShort": "v{seq}",
   "browser.aboutArchive": "เกี่ยวกับไฟล์บีบอัดนี้",
   "browser.dragFailed": "ลากออกไม่สำเร็จ",
+  "browser.dragTitle": "กำลังแตกไฟล์",
+  "browser.dragLine": "เมื่อแตกไฟล์เสร็จ ไฟล์จะไปอยู่ในตำแหน่งที่คุณวาง",
   "browser.colFolder": "โฟลเดอร์",
   "browser.open": "เปิด",
   "browser.close": "ปิด",

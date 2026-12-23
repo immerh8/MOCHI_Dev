@@ -282,6 +282,8 @@ test("dragging one of several selected rows carries every selected path", async 
     handle: 3,
     seq: 0,
     keys: [hex("albums"), hex("song.mp3"), hex("track.flac")],
+    title: "Extracting",
+    line: "The files go to the place you dropped them once they are extracted.",
   });
 });
 
