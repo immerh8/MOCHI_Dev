@@ -17,6 +17,8 @@ import { Name } from "../browser/Name";
 import { VirtualList } from "../browser/VirtualList";
 import { Crumbs, NavButtons, UpRow } from "../browser/FolderNav";
 import { folderKeys, useFolderPath } from "../browser/useFolderPath";
+import { Preview } from "../preview/Preview";
+import { previewForeignEntry } from "../ipc/preview";
 import { dragOutForeign } from "../ipc/dragout";
 import {
   closeForeignArchive,
@@ -34,7 +36,7 @@ import type { JobEvent, JobOutcome } from "../ipc/jobs";
 import type { NameText } from "../ipc/browse";
 import { useDragOut } from "../list/dragOut";
 import { ancestorsOf } from "../list/keys";
-import { useSelection } from "../list/selection";
+import { PLAIN_CLICK, useSelection } from "../list/selection";
 import type { Selection } from "../list/selection";
 import { copyNames, listMenuItems, useListMenu } from "../list/ContextMenu";
 import { listKeys, rowHandlers } from "../list/rows";
@@ -124,6 +126,11 @@ function useForeignSearch(handle: number | null, query: string): SearchView<Fore
   }, [handle, query]);
   if (handle === null || query === "") return IDLE;
   return found?.id === id ? found.view : running();
+}
+
+/** A file with a name MOCHI accepts; links and refused entries have nothing to show. */
+function canPreview(row: ForeignRow): boolean {
+  return row.kind === "file" && row.key !== null && row.note === null;
 }
 
 /**
@@ -470,10 +477,17 @@ export function ForeignBrowser() {
   const hitDrag = useDragOut(dragFrom(hitSel));
 
   // What is on: a foreign archive is read-only, so Add and Delete are off.
+  const only = selectedRows.length === 1 ? selectedRows[0] : undefined;
+  const onlyFile = only !== undefined && canPreview(only) ? only : null;
   const avail = availableActions(
     { kind: "foreign", busy: jobBusy },
-    { selected: selectedRows.length, total: searching ? hits.length : (count ?? 0) },
+    { selected: selectedRows.length, total: searching ? hits.length : (count ?? 0), oneFile: onlyFile !== null },
   );
+  // The file being looked at without extracting it (owner request 2026-12-23).
+  const [previewing, setPreviewing] = useState<{ handle: number; key: string; name: NameText } | null>(null);
+  const preview = (row: ForeignRow) => {
+    if (handle !== null && row.key !== null) setPreviewing({ handle, key: row.key, name: row.name });
+  };
   const listMenu = useListMenu(
     listMenuItems({
       available: avail,
@@ -483,6 +497,9 @@ export function ForeignBrowser() {
           ? hitSel.rows.map((h) => h.path.text)
           : folderSel.rows.map((r) => [...path.map((c) => c.name.text), r.name.text].join("/"));
         copyNames(names).catch((e: unknown) => setError(errorText(t("browser.copyFailed"), e)));
+      },
+      preview: () => {
+        if (onlyFile !== null) preview(onlyFile);
       },
       extractTo: () => setWizard(true),
       add: () => undefined,
@@ -584,6 +601,22 @@ export function ForeignBrowser() {
           <CloseIcon />
         </button>
       </div>
+      {previewing !== null && previewing.handle === handle && (
+        <Preview
+          key={previewing.key}
+          name={previewing.name}
+          load={() => previewForeignEntry(previewing.handle, previewing.key)}
+          onExtract={
+            avail.extractTo.enabled
+              ? () => {
+                  setPreviewing(null);
+                  setWizard(true);
+                }
+              : undefined
+          }
+          onClose={() => setPreviewing(null)}
+        />
+      )}
       {open && wizard && plan === null && (
         <ExtractToDialog
           count={selectedCount}
@@ -751,11 +784,16 @@ export function ForeignBrowser() {
                       row,
                       index,
                       () => {
-                        if (row.kind === "directory" && row.key !== null)
+                        if (row.kind === "directory" && row.key !== null) {
                           navigate([...path, { key: row.key, name: row.name }], true);
+                        } else if (canPreview(row)) {
+                          // Alone in the selection, so that Extract to... in the preview means it.
+                          folderSel.click(row, index, PLAIN_CLICK);
+                          preview(row);
+                        }
                       },
                       folderDrag,
-                      row.kind === "directory",
+                      row.kind === "directory" || canPreview(row),
                     )}
                   >
                     <EntryCells

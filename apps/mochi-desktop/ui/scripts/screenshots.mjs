@@ -64,6 +64,20 @@ const stub = () => {
           return { total: pool.length, offset: args.offset, entries: pool.slice(args.offset, args.offset + args.limit) };
         }
         case "entry_details": return { key: args.key, path: { text: HOSTILE, verbatim: true }, kind: "file", size: "1536", content_hash: "d".repeat(64), file_version_id: "e".repeat(64), attributes: { state: "recorded", posix: { mode: 0o644, uid: 1000, gid: 1000 }, windows: null, mtime: "2026-10-12T10:00:00Z" } };
+        case "preview_entry": {
+          const file = new TextDecoder().decode(new Uint8Array(args.key.match(/../g).map((h) => parseInt(h, 16))));
+          if (file.endsWith(".txt")) return { kind: "text", text: `Packing list\n${HOSTILE}\n\n` + Array.from({ length: 40 }, (_, i) => `${i + 1}. Item ${i + 1}`).join("\n"), truncated: false, lossy: false };
+          if (!file.endsWith(".png")) return { kind: "unsupported" };
+          const c = Object.assign(document.createElement("canvas"), { width: 960, height: 600 });
+          const g = c.getContext("2d");
+          const sky = g.createLinearGradient(0, 0, 0, 600);
+          sky.addColorStop(0, "#f6b48f"); sky.addColorStop(1, "#6d8fc7");
+          g.fillStyle = sky; g.fillRect(0, 0, 960, 600);
+          g.fillStyle = "#fff3d6"; g.beginPath(); g.arc(700, 190, 60, 0, 7); g.fill();
+          g.fillStyle = "#3d5a50"; g.beginPath(); g.moveTo(0, 600); g.lineTo(280, 260); g.lineTo(520, 600); g.fill();
+          g.fillStyle = "#2c443c"; g.beginPath(); g.moveTo(330, 600); g.lineTo(640, 330); g.lineTo(960, 600); g.fill();
+          return { kind: "image", mime: "image/png", width: 960, height: 600, data: c.toDataURL("image/png").split(",")[1] };
+        }
         case "open_foreign_archive": return foreign;
         case "foreign_children": return { total: frows.length, offset: args.offset, entries: frows.slice(args.offset, args.offset + args.limit) };
         case "close_archive": case "close_foreign_archive": return true;
@@ -107,6 +121,13 @@ for (const [w, h] of sizes) {
   await page.click('[data-testid="entry"] >> nth=3');
   await page.waitForSelector('[data-testid="details"]', { state: "attached" });
   await shot("4-selected");
+  for (const [i, name] of [[5, "image"], [4, "text"], [6, "none"]]) {
+    await page.dblclick(`[data-testid="entry"] >> nth=${i + 1}`);
+    await page.waitForSelector(name === "none" ? '[data-testid="preview-none"]' : `[data-testid="preview-${name}"]`);
+    await page.waitForTimeout(400); // the window's opening animation
+    await shot(`4-preview-${name}`);
+    await page.keyboard.press("Escape");
+  }
   await menu("toolbar-info");
   await menu("toggle-folders");
   await shot("5-info-folders");

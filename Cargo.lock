@@ -3011,6 +3011,7 @@ dependencies = [
 name = "mochi-desktop"
 version = "0.9.30"
 dependencies = [
+ "base64 0.22.1",
  "blake3",
  "drag",
  "getrandom 0.3.4",

@@ -49,6 +49,8 @@ import { Crumbs, NavButtons, UpRow } from "./FolderNav";
 import { Tree } from "./Tree";
 import { VirtualList } from "./VirtualList";
 import { folderKeys, useFolderPath } from "./useFolderPath";
+import { Preview } from "../preview/Preview";
+import { previewEntry } from "../ipc/preview";
 import { Checker } from "../check/Checker";
 import { EncryptionNotes, PassphraseForm } from "../crypt/PassphraseForm";
 import { Rekey } from "../crypt/Rekey";
@@ -56,7 +58,7 @@ import { hiddenWithKey, notSigned, visibleWithoutKey } from "../crypt/messages";
 import { useDragOut } from "../list/dragOut";
 import { copyNames, listMenuItems, useListMenu } from "../list/ContextMenu";
 import { ancestorsOf, splitPath } from "../list/keys";
-import { useSelection } from "../list/selection";
+import { PLAIN_CLICK, useSelection } from "../list/selection";
 import type { Selection } from "../list/selection";
 import { listKeys, rowHandlers } from "../list/rows";
 import { SearchBox } from "../search/SearchBox";
@@ -846,6 +848,8 @@ export function Browser({
 
   const viewingHead = open !== null && open.snapshot.seq === (open.archive.commits.at(-1)?.seq ?? -1);
   // Which actions are on, for the toolbar, the More menu, the list's menu, and the Delete key.
+  const pickedRows = searching ? hitSel.rows : folderSel.rows;
+  const onlyFile = pickedRows.length === 1 && pickedRows[0]?.kind === "file" ? pickedRows[0] : null;
   const avail = availableActions(
     {
       kind: foreignOpen ? "foreign" : open !== null ? "mochi" : "none",
@@ -853,7 +857,7 @@ export function Browser({
       encrypted: open?.archive.profile.encrypted ?? false,
       locked: waiting !== null,
     },
-    { selected: selected.length, total: searching ? hits.length : (total ?? 0) },
+    { selected: selected.length, total: searching ? hits.length : (total ?? 0), oneFile: onlyFile !== null },
   );
   const listKeyHandlers = {
     all: () => (searching ? hitSel.all(hits.length) : total !== null && folderSel.all(total)),
@@ -871,6 +875,14 @@ export function Browser({
     },
   };
 
+  // The file being looked at without extracting it (owner request 2026-12-23). It belongs to
+  // the version it was opened from, and goes with it.
+  const [previewing, setPreviewing] = useState<{ handle: number; seq: number; key: string; name: NameText } | null>(null);
+  const preview = (row: { key: string | null; name: NameText }) => {
+    if (handle === null || seq === null || row.key === null) return;
+    setPreviewing({ handle, seq, key: row.key, name: row.name });
+  };
+
   // The list's right-click menu. Names are the full in-archive paths, as text.
   const [extractToRequest, setExtractToRequest] = useState(0);
   const listMenu = useListMenu(
@@ -882,6 +894,9 @@ export function Browser({
           ? hitSel.rows.map((h) => h.path.text)
           : folderSel.rows.map((r) => [...path.map((c) => c.name.text), r.name.text].join("/"));
         copyNames(names).catch((e: unknown) => setError(errorText(t("browser.copyFailed"), e)));
+      },
+      preview: () => {
+        if (onlyFile !== null) preview(onlyFile);
       },
       extractTo: () => setExtractToRequest((n) => n + 1),
       add: () => setAddRequest((n) => n + 1),
@@ -1359,10 +1374,16 @@ export function Browser({
                                 row,
                                 index,
                                 () => {
-                                  if (row.kind === "directory") navigate([...path, { key: row.key, name: row.name }], true);
+                                  if (row.kind === "directory") {
+                                    navigate([...path, { key: row.key, name: row.name }], true);
+                                  } else {
+                                    // Alone in the selection, so that Extract to... in the preview means it.
+                                    folderSel.click(row, index, PLAIN_CLICK);
+                                    preview(row);
+                                  }
                                 },
                                 folderDrag,
-                                row.kind === "directory",
+                                true,
                               )}
                             >
                               <EntryCells
@@ -1509,6 +1530,22 @@ export function Browser({
             seq={open.snapshot.seq}
             keys={exportKeys}
             onClose={() => setExportKeys(null)}
+          />
+        )}
+        {previewing !== null && !foreignOpen && previewing.handle === handle && previewing.seq === seq && (
+          <Preview
+            key={previewing.key}
+            name={previewing.name}
+            load={() => previewEntry(previewing.handle, previewing.seq, previewing.key)}
+            onExtract={
+              avail.extractTo.enabled
+                ? () => {
+                    setPreviewing(null);
+                    setExtractToRequest((n) => n + 1);
+                  }
+                : undefined
+            }
+            onClose={() => setPreviewing(null)}
           />
         )}
         {archiveInfoOpen && open && !foreignOpen && (
