@@ -4,6 +4,8 @@ export const browser = {
   "browser.versionShort": "v{seq}",
   "browser.aboutArchive": "About this archive",
   "browser.dragFailed": "Could not drag out",
+  "browser.dragTitle": "Extracting",
+  "browser.dragLine": "The files go to the place you dropped them once they are extracted.",
   "browser.colFolder": "Folder",
   "browser.open": "Open",
   "browser.close": "Close",

@@ -1223,6 +1223,19 @@ fn report_view(report: &mochi_core::restore::RestoreReport, folder: &Path) -> Ex
 }
 
 impl Foreign {
+    /// Drag-out (`dragout`): which of `paths` are folders in the listing.
+    pub fn are_folders(&self, handle: u32, paths: &[ArchivePath]) -> Result<Vec<bool>> {
+        let s = self.session(handle)?;
+        Ok(paths
+            .iter()
+            .map(|p| {
+                s.tree
+                    .get(p)
+                    .is_some_and(|row| row.kind == ForeignKind::Directory)
+            })
+            .collect())
+    }
+
     /// Drag-out (`dragout`): the bytes the helper declares for the files at
     /// or under `keys`, before anything is extracted. Declared sizes are the
     /// archive's own claim, so this bounds the work only as far as the
