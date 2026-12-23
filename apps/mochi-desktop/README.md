@@ -611,6 +611,26 @@ default) follows the operating system's reduce-motion setting; "Off" turns every
 animation off for a slower computer or by preference; "On" keeps them whatever the system says. The
 choice is kept in the webview's local storage like the language and applies at once in every window.
 
+**Appearance** (Settings, General; owner request 2026-12-23): light, dark, or "As the system" (the
+default), which follows the operating system's setting, also when it changes while the app is open.
+`ui/src/settings/themeChoice.ts` puts the colours in use on `<html data-theme>` before the first
+render; `ui/src/styles.css` holds one set of colour tokens for each theme and no other colours, and
+`a11y/contrast.test.ts` checks both sets against WCAG 2.1 AA. The choice is kept in the webview's
+local storage like the language and applies at once in every window.
+
+**Preview** (`src/preview.rs`, `ui/src/preview/`; owner request 2026-12-23): a double click, Enter,
+or Preview in the list's menu shows one file of an open archive (MOCHI or foreign) without
+extracting it. Rust reads the file into memory only, so no temporary file is made, also for an
+encrypted archive. A MOCHI file is checked against its hashes and a foreign one against its format's
+own check; content that fails is an error, never shown. The type comes from the content, not the
+name: UTF-8 text (or UTF-16 with a byte order mark), and PNG, JPEG, GIF (first frame), BMP and WebP
+images. Limits: 32 MiB a file, the first 256 KiB of a text, 50 million pixels (read from the image's
+header before the webview decodes it). Text is a text node; an image goes to `createImageBitmap` and
+a canvas, so no `src`, no URL and no CSP change, and an SVG is only ever text. For anything else the
+window says there is no preview and offers Extract to... Nothing is run or handed to another program.
+Closing the preview stops the read. In search results a double click still opens the match's folder;
+Preview is in the menu.
+
 ## Rules that apply from the first commit (AGENTS.md, spec §23.3)
 
 - No format logic in the UI or in Tauri commands. Commands validate input, call `mochi-core`, return typed results.
@@ -689,7 +709,7 @@ dialog's own body do, with thin scroll bars):
   (`browser/fileKind.ts`): folder, image, **music**, video, archive, code, spreadsheet, PDF, text,
   other, link. **Multiple selection** as in a file manager: Ctrl-click toggles, Shift-click selects
   a range (fetched from Rust, since most of it is off screen), Ctrl+A the folder, Backspace goes up,
-  Delete asks to remove, Enter or a double click opens a folder. Extract takes the selection, or
+  Delete asks to remove, Enter or a double click opens a folder or previews a file. Extract takes the selection, or
   everything when nothing is selected; Remove takes the selection.
 - **Search** (`search/`): the toolbar field searches names (never contents) in the archive on
   screen, as you type. MOCHI archives run the search job over the version on screen

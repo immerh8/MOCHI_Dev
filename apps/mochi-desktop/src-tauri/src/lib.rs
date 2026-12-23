@@ -27,6 +27,7 @@ pub mod ipc;
 pub mod jobs;
 pub mod launch;
 mod picker;
+pub mod preview;
 pub mod quick;
 pub mod recent;
 pub mod rekey;
@@ -116,6 +117,7 @@ pub fn run() -> Result<(), tauri::Error> {
         .manage(recents)
         .manage(quick)
         .manage(frames)
+        .manage(preview::Previews::default())
         .on_window_event(move |window, event| {
             let label = window.label();
             // What the page's own title bar shows: maximize or restore, and
@@ -165,6 +167,8 @@ pub fn run() -> Result<(), tauri::Error> {
                         // forgets its passphrases, and nothing of any other
                         // window.
                         window_states.release(label);
+                        use tauri::Manager;
+                        window.state::<preview::Previews>().cancel(label);
                     }
                 }
                 _ => {}
@@ -259,6 +263,9 @@ pub fn run() -> Result<(), tauri::Error> {
             find::find_show_folder,
             dragout::drag_out,
             dragout::drag_out_foreign,
+            preview::preview_entry,
+            preview::preview_foreign_entry,
+            preview::cancel_preview,
             frame::window_minimize,
             frame::window_toggle_maximize,
             frame::window_close,

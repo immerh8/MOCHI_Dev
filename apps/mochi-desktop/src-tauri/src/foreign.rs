@@ -36,7 +36,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use mochi_core::catalog::path::ArchivePath;
-use mochi_core::job::JobContext;
+use mochi_core::job::{CancellationToken, JobContext};
 use mochi_core::restore::ExceptionKind;
 use mochi_core::restore_foreign::{
     plan_foreign, FileFailure, ForeignEntry, ForeignKind, ForeignRestoreOptions, ForeignRestorer,
@@ -198,6 +198,15 @@ fn selection(keys: &[PathKey]) -> Result<Vec<ArchivePath>> {
         )));
     }
     keys.iter().map(|k| parse_key(k)).collect()
+}
+
+/// The listing row of the file at `path`; links, folders and special entries
+/// are refused.
+fn file_row<'s>(s: &'s Session, path: &ArchivePath) -> Result<&'s TreeRow> {
+    s.tree
+        .get(path)
+        .filter(|r| r.kind == ForeignKind::File && r.refused.is_none())
+        .ok_or_else(|| invalid("no such file in this archive"))
 }
 
 fn escaped(text: &str) -> NameText {
@@ -528,6 +537,40 @@ impl Foreign {
             .read_many(&s.path, &indices, s.password.as_ref(), &mut probe);
         let refused = matches!(read, Err(e) if e.code == mochi_foreign::ErrorCode::WrongPassword);
         probe.accepted || !(probe.failed || refused)
+    }
+
+    /// The size the archive declares for the file at `path`, if it does;
+    /// `INVALID_ARGUMENT` for anything but a file.
+    pub fn file_size(&self, handle: u32, path: &ArchivePath) -> Result<Option<u64>> {
+        Ok(file_row(&*self.session(handle)?, path)?.size)
+    }
+
+    /// Stream one file to `sink` (the preview). What the sink received may be
+    /// used only when this returns `Ok`: an entry that did not pass its
+    /// format's check is an error.
+    pub fn read_entry(
+        &self,
+        handle: u32,
+        path: &ArchivePath,
+        cancel: &CancellationToken,
+        sink: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ) -> Result<()> {
+        let s = self.session(handle)?;
+        let index = file_row(&s, path)?
+            .index
+            .ok_or_else(|| invalid("no such file in this archive"))?;
+        if cancel.is_cancelled() {
+            return Err(MochiError::new(ErrorCode::Cancelled, "preview cancelled"));
+        }
+        let read = self
+            .client()
+            .with_cancel(cancel.flag())
+            .read_entry(&s.path, index, s.password.as_ref(), sink)
+            .map_err(|e| mochi_error(&e))?;
+        if !read.outcome.is_clean() {
+            return Err(MochiError::new(ErrorCode::IoError, read.outcome.describe()));
+        }
+        Ok(())
     }
 
     /// What the archive has at its top level.
@@ -1219,7 +1262,7 @@ mod tests {
     //! The desktop adapter against the real helper binary: listing, paging,
     //! passwords, the foreign test report's wording, and extraction through
     //! the core engine, including the hostile fixtures.
-    use mochi_core::job::{CancellationToken, NullProgress};
+    use mochi_core::job::NullProgress;
     use mochi_testkit::archive::Job;
 
     use super::*;
@@ -1843,5 +1886,54 @@ mod tests {
         );
         assert_eq!(f.search(s.handle, "hello", true).unwrap().total_hits, 0);
         assert_eq!(f.search(s.handle, "A.TXT", true).unwrap().total_hits, 1);
+    }
+
+    #[test]
+    fn a_file_is_previewed_from_memory_through_the_helper() {
+        use crate::preview::{preview_foreign, PreviewView, MAX_BYTES};
+        let f = service();
+        let cancel = CancellationToken::new();
+        for name in [
+            "basic_infozip.zip",
+            "basic.tar",
+            "basic.tar.gz",
+            "7z/basic.7z",
+        ] {
+            let s = f.open(&fx(name), None).unwrap();
+            let v = preview_foreign(&f, s.handle, &hex_key("a.txt"), MAX_BYTES, &cancel).unwrap();
+            assert!(
+                matches!(&v, PreviewView::Text { text, .. } if !text.is_empty()),
+                "{name}: {v:?}"
+            );
+            f.close(s.handle);
+        }
+        let s = f.open(&fx("basic_infozip.zip"), None).unwrap();
+        for bad in ["sub", "missing"] {
+            let e = preview_foreign(&f, s.handle, &hex_key(bad), MAX_BYTES, &cancel).unwrap_err();
+            assert_eq!(e.code, ErrorCode::InvalidArgument, "{bad}");
+        }
+        // Longer than the limit: not read.
+        let v = preview_foreign(&f, s.handle, &hex_key("sub/b.txt"), 599, &cancel).unwrap();
+        assert_eq!(v, PreviewView::TooLarge);
+        cancel.cancel();
+        let e = preview_foreign(&f, s.handle, &hex_key("a.txt"), MAX_BYTES, &cancel).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Cancelled);
+    }
+
+    #[test]
+    fn a_preview_of_a_damaged_locked_linked_or_lying_entry_is_refused() {
+        use crate::preview::{preview_foreign, MAX_BYTES};
+        let f = service();
+        let cancel = CancellationToken::new();
+        for (archive, entry) in [
+            ("crc_corrupt.zip", "data.bin"),
+            ("zipcrypto.zip", "secret.txt"),
+            ("symlink.zip", "link_out"),
+            ("bomb_ratio.zip", "zeros.bin"),
+        ] {
+            let s = f.open(&fx(archive), None).unwrap();
+            let v = preview_foreign(&f, s.handle, &hex_key(entry), MAX_BYTES, &cancel);
+            assert!(v.is_err(), "{archive}: {v:?}");
+        }
     }
 }

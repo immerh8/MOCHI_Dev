@@ -83,6 +83,7 @@ export const browser = {
   "menu.selectAll": "เลือกทั้งหมด",
   "menu.copyNames": "คัดลอกชื่อเต็ม",
   "menu.copy": "คัดลอก",
+  "menu.preview": "ดูตัวอย่าง",
   "menu.extractTo": "แตกไฟล์ไปที่...",
   "menu.add": "เพิ่มไฟล์...",
   "menu.delete": "ลบ",

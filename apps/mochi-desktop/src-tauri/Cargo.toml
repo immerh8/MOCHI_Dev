@@ -34,6 +34,9 @@ mochi-export.workspace = true
 zeroize.workspace = true
 # Random names for drag-out folders (`dragout`): the operating system's CSPRNG.
 getrandom.workspace = true
+# An image's bytes to the preview window over JSON IPC (`preview`). MIT OR
+# Apache-2.0; already in the tree through Tauri.
+base64 = "0.22"
 # The client only: no ZIP/7z/RAR/tar parser is linked into the app process
 # (plan D8 rule 3; ci/check-invariants.sh checks `default-features = false`).
 # The helper binary it talks to is built from the same package and shipped
