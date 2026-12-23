@@ -32,6 +32,15 @@
 //!    plugin `tauri-plugin-drag` is **not** used and no plugin permission is
 //!    granted: the webview can only call the two commands below.
 //!
+//! # The last step: moved or copied
+//!
+//! Extracting straight into the folder dropped on would need that folder's
+//! path, which the system does not tell a drag source; guessing it could put
+//! files in the wrong place. Instead the files are offered on Windows for
+//! moving as well as copying. Explorer moves within one drive, which is a
+//! rename: nothing is written twice. To another drive it copies. The archive
+//! itself is never changed by either.
+//!
 //! # Clean-up
 //!
 //! A folder is deleted when the drag ends without a drop (cancelled or

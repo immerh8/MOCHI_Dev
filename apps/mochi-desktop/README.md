@@ -264,7 +264,9 @@ xvfb-run -a pnpm test     # Linux (apt: webkit2gtk-driver xvfb); on Windows: pnp
   file; a wait over 0.4 s shows the system's progress window with Cancel. Esc, Cancel, a place
   that takes no files, and MOCHI's own window stop the extraction and delete the folder. If
   the extraction fails, the drag ends by itself and the window shows why. The files are offered
-  for copying only. On Linux extraction still happens before the drag starts. The interface
+  for moving as well as copying (owner request 2026-12-23): Explorer moves them within one
+  drive, a rename, so nothing is written twice, and copies to another drive. The archive is
+  not changed by either. On Linux extraction still happens before the drag starts. The interface
   should call the command as the drag gesture begins. The native drag onto Explorer is tested
   in CI (`crates/mochi-dragsource/tests/explorer.rs`, a real mouse drag); the drag out of the
   app itself is not (the E2E job cannot drive an OS drag; the release checklist covers it by

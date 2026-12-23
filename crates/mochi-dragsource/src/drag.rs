@@ -27,7 +27,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::{
     DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, OleUninitialize, CF_HDROP,
-    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_NONE,
+    DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE,
 };
 use windows::Win32::System::SystemServices::{MK_LBUTTON, MODIFIERKEYS_FLAGS};
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -469,7 +469,10 @@ impl Drop for Ole {
 /// button is still held.
 ///
 /// `paths` need not exist yet: a drop waits for `payload` to be
-/// [`State::Ready`]. The files are offered for copying only.
+/// [`State::Ready`]. The files are offered for copying and for moving, and the
+/// program dropped on picks: Explorer moves within one drive, which is a rename
+/// and takes no time or space however large the file, and copies to another
+/// drive. So hand over only files nobody else needs.
 pub fn drag(
     paths: Vec<PathBuf>,
     payload: Rc<dyn Payload>,
@@ -489,7 +492,14 @@ pub fn drag(
     .into();
     let mut effect = DROPEFFECT_NONE;
     // SAFETY: both objects live across the call and `effect` is writable.
-    let ended = unsafe { DoDragDrop(&data, &source, DROPEFFECT_COPY, &mut effect) };
+    let ended = unsafe {
+        DoDragDrop(
+            &data,
+            &source,
+            DROPEFFECT_COPY | DROPEFFECT_MOVE,
+            &mut effect,
+        )
+    };
     match ended {
         DRAGDROP_S_DROP => Ok(Outcome::Dropped),
         DRAGDROP_S_CANCEL => Ok(Outcome::Cancelled),

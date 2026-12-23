@@ -130,16 +130,49 @@ fn pump_for(time: Duration) {
     }
 }
 
+/// The drive letter part of an absolute path.
+fn drive(path: &Path) -> std::ffi::OsString {
+    let first = path.components().next().unwrap();
+    first.as_os_str().to_ascii_uppercase()
+}
+
+fn icacls(args: &[&std::ffi::OsStr]) -> String {
+    let out = std::process::Command::new("icacls")
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "icacls: {out:?}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
 #[test]
 #[ignore = "drives the real mouse and needs Explorer"]
 fn a_drop_on_explorer_gets_a_file_finished_after_the_button_was_let_go() {
     let temp = tempfile::tempdir().unwrap();
-    let (from, to) = (
-        temp.path().join("from"),
-        temp.path().join("mochi-drop-here"),
-    );
+    let build = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    drop_from(temp.path(), &temp.path().join("mochi-same-drive"));
+    if drive(temp.path()) == drive(build.path()) {
+        println!("one drive only: the drop onto another drive was not run");
+    } else {
+        drop_from(build.path(), &temp.path().join("mochi-other-drive"));
+    }
+}
+
+/// Drag a file from below `base` onto an Explorer window that shows `to`.
+/// Within one drive it must be moved, else copied; either way it must end up
+/// with the permissions of the folder it was dropped in.
+fn drop_from(base: &Path, to: &Path) {
+    let same_drive = drive(base) == drive(to);
+    let from = base.join("from");
+    let to = to.to_path_buf();
     std::fs::create_dir(&from).unwrap();
     std::fs::create_dir(&to).unwrap();
+    // Everyone may read what is in `to`: a mark that is inherited.
+    icacls(&[
+        to.as_os_str(),
+        "/grant".as_ref(),
+        "*S-1-1-0:(OI)(CI)R".as_ref(),
+    ]);
     // Not waited for: it may hand the folder to the running shell or stay.
     #[allow(clippy::zombie_processes)]
     std::process::Command::new("explorer.exe")
@@ -243,7 +276,13 @@ fn a_drop_on_explorer_gets_a_file_finished_after_the_button_was_let_go() {
         pump_for(Duration::from_millis(100));
     }
     assert!(std::fs::read(&copied).unwrap().iter().all(|b| *b == 7));
-    assert!(payload.path.exists(), "a copy, not a move");
+    println!(
+        "same drive: {same_drive}; arrived after {:?}",
+        began.elapsed()
+    );
+    assert_eq!(payload.path.exists(), !same_drive, "moved within a drive");
+    let rights = icacls(&[copied.as_os_str()]);
+    assert!(rights.contains("Everyone"), "not the folder's: {rights}");
     // SAFETY: both windows exist; Explorer's is only asked to close.
     unsafe {
         let _ = DestroyWindow(mine);
