@@ -35,7 +35,7 @@ export function Settings() {
   const baseId = useId();
   const tabsRef = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
 
-  // The window asked for one section (the update notice's "View update").
+  // The window asked for one section (the update alert's "View update").
   const request = useShell()?.settingsRequest ?? null;
   const seenRequestRef = useRef(request?.token ?? 0);
   useEffect(() => {
