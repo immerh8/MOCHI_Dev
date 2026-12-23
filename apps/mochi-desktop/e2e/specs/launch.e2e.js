@@ -583,17 +583,23 @@ describe("a second launch", () => {
     await closeQuickWindow(mainWindow);
   });
 
-  it("'Extract Files...' on a ZIP opens it and asks where to extract, writing nothing", async () => {
+  it("'Extract Files...' on a ZIP asks in a compact window, writes nothing until Extract, then extracts", async () => {
     const dir = path.join(work, "zip-files");
     mkdirSync(dir);
     const zip = path.join(dir, "ask.zip");
     copyFileSync(path.join(foreignFixtures, "basic_infozip.zip"), zip);
-    await launchIntoNewWindow(["--extract-to", "--", zip], mainWindow);
-    await $('[data-testid="extract-to-dialog"]').waitForExist({ timeout: 30_000 });
-    await expect($('[data-testid="window-title"]')).toHaveText(expect.stringContaining("ask.zip"));
-    await $('[data-testid="extract-to-cancel"]').click();
-    await expect($('[data-testid="extract-to-dialog"]')).not.toExist();
+    expect((await secondLaunch(["--extract-to", "--", zip])).code).toBe(0);
+    await switchToWindowWith("quick-extract-form", 60_000);
+    await expect($('[data-testid="quick-title"]')).toHaveText(expect.stringContaining("ask.zip"));
+    // It starts at the folder the archive is in.
+    await expect($('[data-testid="quick-extract-folder"]')).toHaveValue(expect.stringContaining("zip-files"));
+    await $('[data-testid="quick-extract-ok"]').waitForEnabled({ timeout: 10_000 });
     expect(readdirSync(dir)).toEqual(["ask.zip"]);
+    await $('[data-testid="quick-extract-ok"]').click();
+    await switchToWindowWith("quick-result", 60_000, "Extracted");
+    expect(readdirSync(dir).sort()).toEqual(["ask", "ask.zip"]);
+    expect(readdirSync(path.join(dir, "ask")).length).toBeGreaterThan(0);
+    await closeQuickWindow(mainWindow);
   });
 
   it("still refuses what D8 does not support, with the typed message", async () => {

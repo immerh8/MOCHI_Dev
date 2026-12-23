@@ -300,15 +300,13 @@ export function Browser({
     token: number;
     handle: number;
     defaultFolder?: boolean;
-    dialog?: boolean;
   } | null>(null);
   const [recents, setRecents] = useState<RecentView[]>([]);
   const [createRequest, setCreateRequest] = useState(0);
   const [removeRequest, setRemoveRequest] = useState(0);
   const [addRequest, setAddRequest] = useState(0);
   const [creating, setCreating] = useState(false);
-  // What to show once the passphrase opened the archive: the plan, or "Extract to...".
-  const [extractAfterUnlock, setExtractAfterUnlock] = useState<"plan" | "dialog" | null>(null);
+  const [extractAfterUnlock, setExtractAfterUnlock] = useState(false);
   // The window around the list (toolbar, panels that open and close).
   const [infoOpen, setInfoOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
@@ -469,7 +467,7 @@ export function Browser({
       if (outcome.status === "elsewhere") return;
       if (outcome.status === "needs_passphrase") {
         setWaiting({ pending: outcome.pending, fileName: outcome.file_name });
-        setExtractAfterUnlock(extract ? "plan" : null);
+        setExtractAfterUnlock(extract);
         return;
       }
       // A ZIP, 7z, RAR, or tar: the foreign browser shows it (read-only).
@@ -513,9 +511,8 @@ export function Browser({
     setWaiting(null);
     try {
       await show(archive);
-      if (extractAfterUnlock !== null) {
-        const how = extractAfterUnlock === "dialog" ? { dialog: true } : { defaultFolder: true };
-        setAutoExtract((a) => ({ token: (a?.token ?? 0) + 1, handle: archive.handle, ...how }));
+      if (extractAfterUnlock) {
+        setAutoExtract((a) => ({ token: (a?.token ?? 0) + 1, handle: archive.handle, defaultFolder: true }));
       }
     } catch (e) {
       setError(errorText(t("browser.openFailed"), e));
@@ -525,7 +522,7 @@ export function Browser({
   const giveUp = () => {
     if (waiting) void cancelUnlock(waiting.pending).catch(() => false);
     setWaiting(null);
-    setExtractAfterUnlock(null);
+    setExtractAfterUnlock(false);
   };
 
   /** A commit was published: show the archive as it now stands, at its head. */
@@ -583,13 +580,7 @@ export function Browser({
         else if (event.event === "opening_ended") setOpening(null);
         else if (event.event === "problem") setError(event.message);
         else if (event.event === "opened") void launchedRef.current?.(event.archive, event.extract);
-        // "Extract Files..." on a .mochi archive: ask where to, once it is on screen.
-        else if (event.event === "extract") {
-          if (event.foreign) return;
-          const { handle, choose } = event;
-          if (handle === null) setExtractAfterUnlock(choose ? "dialog" : "plan");
-          else setAutoExtract((a) => ({ token: (a?.token ?? 0) + 1, handle, dialog: choose }));
-        } else if (event.event === "find") {
+        else if (event.event === "find") {
           setMoreOpen(false);
           setTool("find");
           setFindLaunch((n) => n + 1);
@@ -600,7 +591,7 @@ export function Browser({
         // An Encrypted archive handed to this (new) window: ask for its passphrase here.
         else if (event.event === "needs_passphrase") {
           setWaiting({ pending: event.pending, fileName: event.file_name });
-          setExtractAfterUnlock(null);
+          setExtractAfterUnlock(false);
         }
         // Foreign archives are the foreign browser's to show.
       }),

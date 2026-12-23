@@ -34,6 +34,18 @@
 //!   open join it (their items are added to the same archive); the form waits
 //!   for OK or Cancel, and closing the window cancels it. An existing file is
 //!   never replaced: the form refuses the name and asks for another.
+//! * **The Extract form (owner request 2026-12-23).** `--extract-to` ("Extract
+//!   Files...") opens a form here too, not a full archive window: the folder
+//!   (it always starts at the one the archive is in), a new folder named after
+//!   the archive (on), what to do about files that are already there, and, for
+//!   a `.mochi` archive with several versions, which one. The archive is opened
+//!   first, so a passphrase or password is asked for before the form. The
+//!   folder field is editable, so this is the one place where a compact window
+//!   sends a folder's text; Rust validates it as the archive windows'
+//!   "Extract to..." does ([`crate::folders::folder_to_extract_into`]). OK plans
+//!   first ([`Quick::plan_extract`], nothing written); files in the way are the
+//!   user's choice in this window, and one that is replaced goes to the
+//!   Recycle Bin / Trash.
 //! * **No secret on a command line.** An Encrypted archive asks for its
 //!   passphrase in the compact window; it crosses IPC once, into a zeroizing
 //!   [`Secret`], and a wrong one asks again (`KEY_UNAVAILABLE`).
@@ -89,8 +101,8 @@ use crate::browse::{head_encrypted, Archives};
 use crate::extract::{self, Destination};
 use crate::foreign::Foreign;
 use crate::ipc::{
-    ArchiveFormat, ArchiveSummary, CompressionPreset, ConflictChoice, ExtractReport,
-    ForeignArchiveSummary, IpcError, JobRequest, NameText, Secret,
+    ArchiveFormat, ArchiveSummary, CommitView, CompressionPreset, ConflictChoice, ExtractPlan,
+    ExtractReport, ForeignArchiveSummary, IpcError, JobRequest, NameText, Secret,
 };
 use crate::write::{JobDone, Services, Staging};
 
@@ -124,6 +136,8 @@ pub fn is_quick_label(label: &str) -> bool {
 #[ts(export, export_to = "../../ui/src/ipc/generated/")]
 pub enum QuickAction {
     ExtractHere,
+    /// "Extract Files...": into the folder chosen in the form.
+    ExtractTo,
     ExtractToFolder,
     Add,
 }
@@ -159,6 +173,20 @@ pub enum QuickEvent {
         /// The folder the archive will be made in, as display text.
         folder: NameText,
         format: ArchiveFormat,
+    },
+    /// "Extract Files...": the archive is open; show the form.
+    ExtractPrompt {
+        subject: NameText,
+        /// The folder the archive is in, which the field starts with.
+        folder: String,
+        /// `ZIP`, `7z`, `RAR`, ...; `null` for a `.mochi` archive.
+        format: Option<String>,
+        /// Entries in a foreign archive; `null` for `.mochi` (each version has its own).
+        #[ts(type = "number | null")]
+        entries: Option<u64>,
+        /// A `.mochi` archive's versions, oldest first; empty for a foreign one.
+        versions: Vec<CommitView>,
+        open_folder: bool,
     },
     Progress {
         phase: String,
@@ -268,6 +296,8 @@ pub trait WindowHost: Send + Sync + 'static {
 pub enum QuickSize {
     Compact,
     Form,
+    /// The Extract form.
+    Extract,
 }
 
 /// What a quick job needs from the main window's side.
@@ -318,6 +348,18 @@ pub struct QuickAddRequest {
     pub recovery_percent: Option<u16>,
 }
 
+/// What the Extract form's Extract button sends: planned first, never written.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(export, export_to = "../../ui/src/ipc/generated/")]
+pub struct QuickExtractRequest {
+    /// The folder's text as typed or chosen; Rust validates it.
+    pub folder: String,
+    /// Into a new folder named after the archive, inside `folder`.
+    pub new_folder: bool,
+    /// The version of a `.mochi` archive; ignored for a foreign one.
+    pub seq: u32,
+}
+
 /// Where the form's Browse… put the archive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../ui/src/ipc/generated/")]
@@ -346,6 +388,32 @@ struct Prompt {
     tx: Sender<Option<Submit>>,
 }
 
+/// The Extract form while it waits: the open archive and the folder planned.
+struct ExtractForm {
+    handle: u32,
+    foreign: bool,
+    path: PathBuf,
+    destination: Arc<Destination>,
+    /// The version the last plan was for; `None` until a plan succeeds.
+    planned: Option<u32>,
+    /// The worker waits on the other end; `None` means cancelled.
+    tx: Sender<Option<ExtractGo>>,
+}
+
+/// The go-ahead for what was planned.
+struct ExtractGo {
+    seq: u32,
+    choice: ConflictChoice,
+}
+
+/// The archive the Extract form is about, as the form shows it.
+struct FormSubject {
+    handle: u32,
+    format: Option<String>,
+    entries: Option<u64>,
+    versions: Vec<CommitView>,
+}
+
 /// What OK hands the worker.
 struct Submit {
     paths: Vec<PathBuf>,
@@ -366,6 +434,8 @@ struct Control {
     passphrase: Option<Sender<Option<Secret>>>,
     /// Set while the Add form waits for OK.
     prompt: Option<Prompt>,
+    /// Set while the Extract form waits for its go-ahead.
+    extract_form: Option<ExtractForm>,
     /// What "Show in folder" opens.
     folder: Option<PathBuf>,
     /// The new folder the last "Extract to new folder" made and filled: the
@@ -397,6 +467,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn invalid(what: impl Into<String>) -> MochiError {
     MochiError::new(ErrorCode::InvalidArgument, what)
+}
+
+fn no_extract_form() -> MochiError {
+    invalid("no archive is waiting to be extracted")
 }
 
 fn path_text(path: &Path) -> NameText {
@@ -658,7 +732,9 @@ impl Quick {
         let mut d = lock(&self.delivery);
         if matches!(
             event,
-            QuickEvent::Started { .. } | QuickEvent::AddPrompt { .. }
+            QuickEvent::Started { .. }
+                | QuickEvent::AddPrompt { .. }
+                | QuickEvent::ExtractPrompt { .. }
         ) {
             // A new job (or a changed form): what an earlier window never heard
             // is obsolete.
@@ -721,6 +797,9 @@ impl Quick {
         if let Some(prompt) = c.prompt.take() {
             let _ = prompt.tx.send(None);
         }
+        if let Some(form) = c.extract_form.take() {
+            let _ = form.tx.send(None);
+        }
     }
 
     /// Pause (`true`) or resume the running job; `false` if none is running.
@@ -780,8 +859,12 @@ impl Quick {
 
     /// Show the compact window and tell it a job began.
     fn begin(&self, action: QuickAction, subject: NameText, items: u32) {
+        self.begin_at(QuickSize::Compact, action, subject, items);
+    }
+
+    fn begin_at(&self, size: QuickSize, action: QuickAction, subject: NameText, items: u32) {
         if let Some(host) = self.host() {
-            host.show_quick(&self.label, QuickSize::Compact);
+            host.show_quick(&self.label, size);
         }
         self.emit(QuickEvent::Started {
             action,
@@ -811,6 +894,7 @@ impl Quick {
             c.cancel = Some(token.clone());
             c.passphrase = None;
             c.prompt = None;
+            c.extract_form = None;
             c.folder = None;
             c.made = None;
         }
@@ -820,7 +904,12 @@ impl Quick {
         };
         let outcome = catch_unwind(AssertUnwindSafe(|| match job {
             QuickJob::Extract { action, path } => {
-                self.begin(*action, file_name_text(path), 1);
+                // The form follows at once: no small window first.
+                let size = match action {
+                    QuickAction::ExtractTo => QuickSize::Extract,
+                    _ => QuickSize::Compact,
+                };
+                self.begin_at(size, *action, file_name_text(path), 1);
                 self.extract(main, *action, path, &token)
             }
             QuickJob::Add { paths } => {
@@ -854,9 +943,10 @@ impl Quick {
             let mut c = lock(&self.control);
             c.cancel = None;
             c.prompt = None;
+            c.extract_form = None;
         }
         if let QuickEvent::Done {
-            action: QuickAction::ExtractHere | QuickAction::ExtractToFolder,
+            action: QuickAction::ExtractHere | QuickAction::ExtractTo | QuickAction::ExtractToFolder,
             opened_folder,
             ..
         } = &mut event
@@ -1035,6 +1125,204 @@ impl Quick {
             .map_err(|_| invalid("the form is no longer waiting"))
     }
 
+    // ---- the Extract form (`--extract-to`) --------------------------------------
+
+    /// Show the form for the open archive, wait for the go-ahead, and extract.
+    fn extract_chosen(
+        &self,
+        main: &dyn MainPort,
+        path: &Path,
+        subject: FormSubject,
+        token: &CancellationToken,
+    ) -> Result<QuickEvent> {
+        const ACTION: QuickAction = QuickAction::ExtractTo;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| invalid("the archive has no folder to start from"))?;
+        let FormSubject {
+            handle,
+            format,
+            entries,
+            versions,
+        } = subject;
+        let foreign = format.is_some();
+        let destination = Arc::new(Destination::default());
+        let (tx, rx) = channel();
+        lock(&self.control).extract_form = Some(ExtractForm {
+            handle,
+            foreign,
+            path: path.to_path_buf(),
+            destination: Arc::clone(&destination),
+            planned: None,
+            tx,
+        });
+        if token.check().is_err() {
+            return Ok(QuickEvent::Cancelled { action: ACTION });
+        }
+        self.emit(QuickEvent::ExtractPrompt {
+            subject: file_name_text(path),
+            folder: crate::help::for_shell(parent)
+                .to_string_lossy()
+                .into_owned(),
+            format,
+            entries,
+            versions,
+            open_folder: self.open_folder_when_done(),
+        });
+        let Some(ExtractGo { seq, choice }) = rx.recv().ok().flatten() else {
+            // A folder made for a plan that was not used goes again.
+            destination.discard_made();
+            return Ok(QuickEvent::Cancelled { action: ACTION });
+        };
+        let result = self.extract_planned(
+            main,
+            path,
+            handle,
+            foreign,
+            &destination,
+            seq,
+            choice,
+            token,
+        );
+        if result.is_err() {
+            destination.discard_made();
+        }
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn extract_planned(
+        &self,
+        main: &dyn MainPort,
+        path: &Path,
+        handle: u32,
+        foreign: bool,
+        destination: &Destination,
+        seq: u32,
+        on_conflict: ConflictChoice,
+        token: &CancellationToken,
+    ) -> Result<QuickEvent> {
+        let folder = destination
+            .get()
+            .ok_or_else(|| invalid("choose the folder to extract into first"))?;
+        self.begin(QuickAction::ExtractTo, file_name_text(path), 1);
+        lock(&self.control).folder = Some(folder.clone());
+        let progress = Forward(self);
+        let ctx = JobContext {
+            progress: &progress,
+            cancel: token,
+        };
+        let done = if foreign {
+            let request = JobRequest::ExtractForeign {
+                handle,
+                keys: Vec::new(),
+                on_conflict,
+            };
+            main.foreign().validate(destination, &request)?;
+            main.foreign().run(destination, &request, &ctx)?
+        } else {
+            let request = JobRequest::ExtractArchive {
+                handle,
+                seq,
+                keys: Vec::new(),
+                on_conflict,
+            };
+            extract::validate(main.archives(), destination, &request)?;
+            extract::run(main.archives(), destination, &request, &ctx)?
+        };
+        self.extracted(
+            QuickAction::ExtractTo,
+            &folder,
+            done.extract.map(|r| *r),
+            foreign,
+        )
+    }
+
+    /// What the form's folder would do (nothing is created or written).
+    pub fn preview_extract(
+        &self,
+        folder: &str,
+        new_folder: bool,
+    ) -> Result<crate::folders::ExtractToPreview> {
+        let name = lock(&self.control)
+            .extract_form
+            .as_ref()
+            .map(|f| f.path.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .ok_or_else(no_extract_form)?;
+        Ok(crate::folders::preview(folder, new_folder, name.as_deref()))
+    }
+
+    /// The form's Extract button: check the folder (made now if it does not
+    /// exist yet, and removed again while empty if the plan is not used) and
+    /// say what is in the way. Nothing is extracted until [`Quick::start_extract`].
+    pub fn plan_extract(
+        &self,
+        request: &QuickExtractRequest,
+        archives: &Archives,
+        foreign: &Foreign,
+    ) -> Result<ExtractPlan> {
+        let (handle, is_foreign, destination) = {
+            let mut c = lock(&self.control);
+            let form = c.extract_form.as_mut().ok_or_else(no_extract_form)?;
+            form.planned = None;
+            (form.handle, form.foreign, Arc::clone(&form.destination))
+        };
+        let (folder, _) = crate::folders::folder_to_extract_into(&request.folder)?;
+        let plan = extract::with_missing_created(&destination, &folder, || {
+            match (is_foreign, request.new_folder) {
+                (true, true) => foreign
+                    .plan_in_new_folder(&destination, &folder, handle, &[])
+                    .map(|p| p.plan),
+                (true, false) => foreign
+                    .plan(&destination, Some(folder.clone()), handle, &[])
+                    .map(|p| p.plan),
+                (false, true) => extract::plan_in_new_folder(
+                    archives,
+                    &destination,
+                    &folder,
+                    handle,
+                    request.seq,
+                    &[],
+                ),
+                (false, false) => extract::plan(
+                    archives,
+                    &destination,
+                    Some(folder.clone()),
+                    handle,
+                    request.seq,
+                    &[],
+                ),
+            }
+        })?;
+        match lock(&self.control).extract_form.as_mut() {
+            Some(form) if Arc::ptr_eq(&form.destination, &destination) => {
+                form.planned = Some(request.seq);
+                Ok(plan)
+            }
+            // Cancelled or closed while the folder was looked at.
+            _ => {
+                destination.discard_made();
+                Err(no_extract_form())
+            }
+        }
+    }
+
+    /// Extract what was planned, with `choice` for the files in the way.
+    pub fn start_extract(&self, choice: ConflictChoice) -> Result<()> {
+        let mut c = lock(&self.control);
+        let seq = c
+            .extract_form
+            .as_ref()
+            .ok_or_else(no_extract_form)?
+            .planned
+            .ok_or_else(|| invalid("choose the folder to extract into first"))?;
+        let form = c.extract_form.take().ok_or_else(no_extract_form)?;
+        form.tx
+            .send(Some(ExtractGo { seq, choice }))
+            .map_err(|_| no_extract_form())
+    }
+
     /// Open the archive, asking for a passphrase if it is Encrypted.
     /// `None` when the user cancelled that.
     fn open_archive(
@@ -1095,7 +1383,17 @@ impl Quick {
         let Some(summary) = self.open_archive(main, path, token)? else {
             return Ok(QuickEvent::Cancelled { action });
         };
-        let result = self.extract_open(main, action, path, &summary, token);
+        let result = if action == QuickAction::ExtractTo {
+            let subject = FormSubject {
+                handle: summary.handle,
+                format: None,
+                entries: None,
+                versions: summary.commits.clone(),
+            };
+            self.extract_chosen(main, path, subject, token)
+        } else {
+            self.extract_open(main, action, path, &summary, token)
+        };
         // A hand-over keeps the archive open for the main window's plan.
         if !matches!(result, Ok(QuickEvent::Fallback { .. })) {
             main.archives().close(summary.handle);
@@ -1126,7 +1424,9 @@ impl Quick {
                     .ok_or_else(|| invalid("the archive has no name to make a folder from"))?;
                 create_unique_dir(parent, &stem)?
             }
-            QuickAction::Add => return Err(invalid("not an extract")),
+            QuickAction::Add | QuickAction::ExtractTo => {
+                return Err(invalid("not a quick extract"))
+            }
         };
         lock(&self.control).folder = Some(folder.clone());
         let seq = summary
@@ -1243,6 +1543,15 @@ impl Quick {
             password = Some(secret.foreign_password());
         };
         token.check()?;
+        if action == QuickAction::ExtractTo {
+            let subject = FormSubject {
+                handle: summary.handle,
+                format: Some(summary.format),
+                entries: Some(summary.entries),
+                versions: Vec::new(),
+            };
+            return self.extract_chosen(main, path, subject, token);
+        }
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -1256,7 +1565,9 @@ impl Quick {
                     .ok_or_else(|| invalid("the archive has no name to make a folder from"))?;
                 create_unique_dir(parent, &stem)?
             }
-            QuickAction::Add => return Err(invalid("not an extract")),
+            QuickAction::Add | QuickAction::ExtractTo => {
+                return Err(invalid("not a quick extract"))
+            }
         };
         lock(&self.control).folder = Some(folder.clone());
         let conflicts = foreign.collisions(summary.handle, &folder)?;
@@ -2457,6 +2768,185 @@ mod tests {
             matches!(e, QuickEvent::AddPrompt { .. } | QuickEvent::Failed { .. })
         });
         handle
+    }
+
+    /// The Extract form for `path`, showing; its worker's thread and port.
+    fn open_extract(
+        q: &Arc<Quick>,
+        sink: &Sink,
+        path: &Path,
+    ) -> (std::thread::JoinHandle<()>, Arc<Main>) {
+        let main = Arc::new(Main::default());
+        main.foreign.set_helper(crate::launch::test_helper());
+        let (worker, port) = (Arc::clone(q), Arc::clone(&main));
+        let job = QuickJob::Extract {
+            action: QuickAction::ExtractTo,
+            path: path.to_path_buf(),
+        };
+        let handle = std::thread::spawn(move || worker.run(&job, &*port));
+        wait_for(sink, |e| {
+            matches!(
+                e,
+                QuickEvent::ExtractPrompt { .. } | QuickEvent::Failed { .. }
+            )
+        });
+        (handle, main)
+    }
+
+    fn into(folder: &Path, new_folder: bool, seq: u32) -> QuickExtractRequest {
+        QuickExtractRequest {
+            folder: folder.to_str().unwrap().to_owned(),
+            new_folder,
+            seq,
+        }
+    }
+
+    #[test]
+    fn the_extract_form_starts_at_the_archives_folder_and_writes_nothing_until_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = archive(dir.path(), "docs.mochi", &[("a.txt", b"alpha")]);
+        let (q, host, sink) = quick();
+        let (worker, main) = open_extract(&q, &sink, &path);
+        let QuickEvent::ExtractPrompt {
+            folder,
+            format,
+            versions,
+            ..
+        } = last(&sink)
+        else {
+            panic!("{:?}", sink.events())
+        };
+        assert_eq!(Path::new(&folder), dir.path());
+        assert_eq!((format, versions.len()), (None, 1));
+        assert!(q.start_extract(ConflictChoice::AddNew).is_err(), "no plan");
+        let crate::folders::ExtractToPreview::Ready { target, .. } =
+            q.preview_extract(&folder, true).unwrap()
+        else {
+            panic!("not ready")
+        };
+        assert_eq!(Path::new(&target), dir.path().join("docs"));
+        assert!(!dir.path().join("docs").exists(), "a preview makes nothing");
+        // A folder that will not do is refused and the form stays.
+        for bad in ["", "docs", "/x/../y"] {
+            let mut r = into(dir.path(), true, 0);
+            r.folder = bad.to_owned();
+            assert!(q.plan_extract(&r, &main.archives, &main.foreign).is_err());
+        }
+        let plan = q
+            .plan_extract(&into(dir.path(), true, 0), &main.archives, &main.foreign)
+            .unwrap();
+        assert_eq!((plan.existing_total, plan.conflicts_total), (0, 0));
+        assert!(!dir.path().join("docs/a.txt").exists());
+        q.start_extract(ConflictChoice::AddNew).unwrap();
+        worker.join().unwrap();
+        let QuickEvent::Done {
+            action,
+            files,
+            movable,
+            foreign,
+            ..
+        } = last(&sink)
+        else {
+            panic!("{:?}", sink.events())
+        };
+        assert_eq!(
+            (action, files, movable, foreign),
+            (QuickAction::ExtractTo, 1, false, false)
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join("docs/a.txt")).unwrap(),
+            b"alpha"
+        );
+        assert_eq!(opened(&host).len(), 1);
+        assert_eq!(main.archives.open_count(), 0);
+        assert!(main.handed.lock().unwrap().is_empty(), "no full window");
+    }
+
+    #[test]
+    fn the_extract_form_says_what_is_in_the_way_and_does_what_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = archive(
+            dir.path(),
+            "docs.mochi",
+            &[("a.txt", b"alpha"), ("b.txt", b"bravo")],
+        );
+        std::fs::write(dir.path().join("b.txt"), b"mine").unwrap();
+        let (q, _host, sink) = quick();
+        let (worker, main) = open_extract(&q, &sink, &path);
+        let plan = q
+            .plan_extract(&into(dir.path(), false, 0), &main.archives, &main.foreign)
+            .unwrap();
+        assert_eq!(plan.existing_total, 1);
+        assert!(!dir.path().join("a.txt").exists());
+        q.start_extract(ConflictChoice::AddNew).unwrap();
+        worker.join().unwrap();
+        assert!(matches!(last(&sink), QuickEvent::Done { files: 1, .. }));
+        assert_eq!(std::fs::read(dir.path().join("a.txt")).unwrap(), b"alpha");
+        assert_eq!(std::fs::read(dir.path().join("b.txt")).unwrap(), b"mine");
+    }
+
+    #[test]
+    fn cancelling_the_extract_form_removes_the_folder_a_plan_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = archive(dir.path(), "docs.mochi", &[("a.txt", b"alpha")]);
+        let (q, _host, sink) = quick();
+        let (worker, main) = open_extract(&q, &sink, &path);
+        let deep = dir.path().join("new/deeper");
+        q.plan_extract(&into(&deep, true, 0), &main.archives, &main.foreign)
+            .unwrap();
+        assert!(deep.join("docs").is_dir());
+        q.cancel();
+        worker.join().unwrap();
+        assert!(matches!(last(&sink), QuickEvent::Cancelled { .. }));
+        assert!(!dir.path().join("new").exists());
+        assert_eq!(main.archives.open_count(), 0);
+        let late = into(dir.path(), true, 0);
+        assert!(q
+            .plan_extract(&late, &main.archives, &main.foreign)
+            .is_err());
+        assert!(!dir.path().join("docs").exists());
+    }
+
+    #[test]
+    fn the_extract_form_takes_a_zip_and_asks_for_a_password_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/foreign");
+        for (name, password) in [("basic_infozip.zip", false), ("7z/enc_data.7z", true)] {
+            let sub = dir.path().join(if password { "locked" } else { "open" });
+            std::fs::create_dir(&sub).unwrap();
+            let path = sub.join(Path::new(name).file_name().unwrap());
+            std::fs::copy(fixtures.join(name), &path).unwrap();
+            let (q, _host, sink) = quick();
+            let answer = password.then(|| {
+                let (q, sink) = (Arc::clone(&q), Arc::clone(&sink));
+                std::thread::spawn(move || {
+                    wait_for(&sink, |e| matches!(e, QuickEvent::NeedPassphrase { .. }));
+                    q.passphrase(serde_json::from_str("\"SECRET\"").unwrap())
+                        .unwrap();
+                })
+            });
+            let (worker, main) = open_extract(&q, &sink, &path);
+            if let Some(a) = answer {
+                a.join().unwrap();
+            }
+            let QuickEvent::ExtractPrompt {
+                format, entries, ..
+            } = last(&sink)
+            else {
+                panic!("{:?}", sink.events())
+            };
+            assert!(format.is_some() && entries.is_some_and(|n| n > 0));
+            q.plan_extract(&into(&sub, true, 0), &main.archives, &main.foreign)
+                .unwrap();
+            q.start_extract(ConflictChoice::AddNew).unwrap();
+            worker.join().unwrap();
+            assert!(
+                matches!(last(&sink), QuickEvent::Done { files, foreign: true, .. } if files > 0),
+                "{:?}",
+                sink.events()
+            );
+            assert_eq!(main.foreign.open_count(), 0);
+        }
     }
 
     fn two_files() -> (tempfile::TempDir, Vec<PathBuf>) {

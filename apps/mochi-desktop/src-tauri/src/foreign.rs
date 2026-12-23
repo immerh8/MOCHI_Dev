@@ -530,18 +530,6 @@ impl Foreign {
         probe.accepted || !(probe.failed || refused)
     }
 
-    /// The handle under which the window `owner` has `path` open.
-    pub fn handle_of_file(&self, owner: &str, path: &Path) -> Option<u32> {
-        let g = lock(&self.inner);
-        g.open
-            .iter()
-            .find(|(h, s)| {
-                g.owners.get(h).is_some_and(|o| o == owner)
-                    && crate::windows::same_file(&s.path, path)
-            })
-            .map(|(h, _)| *h)
-    }
-
     /// How many names extracting everything into `folder` would find taken
     /// (nothing is written). A quick verb never adds to or replaces what is
     /// there, so a folder that exists counts too.
