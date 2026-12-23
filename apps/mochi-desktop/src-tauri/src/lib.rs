@@ -278,6 +278,12 @@ pub fn run() -> Result<(), tauri::Error> {
                 app: app.handle().clone(),
                 states: Arc::clone(&setup_windows),
             }));
+            // The update settings before any window: a window that asks for them
+            // first would read the start-up check as off and skip it.
+            setup_updates.configure(
+                app.path().app_config_dir()?,
+                Arc::new(update::PluginBackend::new(app.handle().clone())),
+            );
             // The shell's arguments for this first launch. A quick verb opens
             // only the compact window; the main one is made if it is needed.
             let first = launch::from_environment();
@@ -293,10 +299,6 @@ pub fn run() -> Result<(), tauri::Error> {
                 scan::configure(dir.clone(), app.path().app_cache_dir()?);
                 versionexport::configure(app.path().app_cache_dir()?);
                 setup_windows.history().configure(&dir);
-                setup_updates.configure(
-                    dir,
-                    Arc::new(update::PluginBackend::new(app.handle().clone())),
-                );
             }
             first_launches.submit(first);
             // Drag-out folders left by an earlier run (an hour old or more).

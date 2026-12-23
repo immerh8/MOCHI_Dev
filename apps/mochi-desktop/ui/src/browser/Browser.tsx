@@ -673,7 +673,7 @@ export function Browser({
     setMoreOpen(false);
     setTool(id);
   };
-  // Settings opened on one section, from outside it (the update notice).
+  // Settings opened on one section, from outside it (the update alert).
   const [settingsRequest, setSettingsRequest] = useState<Shell["settingsRequest"]>(null);
   const openSettings = (tab: SettingsTab) => {
     setSettingsRequest((prev) => ({ token: (prev?.token ?? 0) + 1, tab }));
