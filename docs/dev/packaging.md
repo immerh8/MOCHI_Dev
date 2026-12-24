@@ -444,7 +444,7 @@ and Windows 11 client machines check by hand:
   a `.docx`, or an archive together with a `.txt`: none of them.
 - Right-click a `.mochi` file: the four archive and the two Add entries plus the flat "Open with MOCHI",
   and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).
-- Update with Explorer running (install 0.9.x over 0.9.y, then over the same version
+- Update with Explorer running (install one version over an older one, then over the same version
   again): the installer finishes without a "file in use" prompt, the menu still works at
   once, and after signing out and in only the new `mochi-shellext-<version>.dll` remains in
   `%LOCALAPPDATA%\MOCHI`. Uninstall: both entries vanish (Explorer may need a restart) and
