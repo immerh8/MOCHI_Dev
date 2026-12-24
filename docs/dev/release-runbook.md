@@ -77,23 +77,24 @@ Network off: the Wi-Fi flyout → Wi-Fi off, or Airplane mode; unplug the cable.
 
 ## 2. The two releases for the updater
 
-The updater test needs two published releases. Both are real ones (changed 2026-12-24; before,
-it was a throwaway pair 0.9.0 and 0.9.1, which stopped working once newer versions were public:
-an app is never offered a lower version).
+The updater test needs two releases. Both are real ones (changed 2026-12-24; before, it was a
+throwaway pair 0.9.0 and 0.9.1, which stopped working once newer versions were public: an app is
+never offered a lower version). The owner decided on 2026-12-24 to go from 0.9.31 straight to
+1.0.0, without a 0.9.32 in between.
 
 | Name below | What it is | Now |
 |---|---|---|
 | **PREVIOUS** | the newest release already published | 0.9.31 |
-| **CANDIDATE** | the next 0.9.x, built from the commit that is to become 1.0.0 | 0.9.32 |
+| **CANDIDATE** | the release being tested: a draft until step X-1 | 1.0.0 |
 
-**You install PREVIOUS first (W-02), update it to CANDIDATE (X-6), and run the rest of the
-checklist on the updated app**, so everything happens once and on the release build itself.
-When every step passes, 1.0.0 is CANDIDATE's commit plus the version number and the release
-notes, nothing else. Any other change means a new CANDIDATE and the steps it touches again.
+**Test the draft first, publish second.** Install CANDIDATE from its draft and do W-01 to W-09h and W-11 on
+it while nobody else can see it. Only when all of that passes, install PREVIOUS, publish CANDIDATE
+and do the updater steps (section 4), which work only with a published release.
 
-> **Cautions.** (1) CANDIDATE is an ordinary release: every installed MOCHI that checks for
-> updates is offered it, so publish it only when you would give it to users. (2) Never reuse a
-> version. If a step fails, fix it and publish the next 0.9.x as the new CANDIDATE.
+> **Cautions.** (1) Publishing CANDIDATE is the real 1.0.0 release: every installed MOCHI that
+> checks for updates is offered it. (2) A step that fails **before** publishing costs no version:
+> fix it, delete the draft, build it again and redo the steps the fix touches. (3) Never reuse a
+> version that was **published**: if an updater step fails, the fix is 1.0.1.
 
 ### 2.1 One-time setup (GitHub web interface)
 
@@ -106,11 +107,11 @@ notes, nothing else. Any other change means a new CANDIDATE and the steps it tou
 1. Make the release as `docs/dev/packaging.md` ("Releasing", steps 2 and 3) says: the version in both files, `cargo update --workspace`, `docs/release-notes/v<CANDIDATE>.txt`, merged to `main`, then Actions → *release* → Run workflow on `main`.
 2. The **release** run is green (`preflight`, both `build`s, `smoke (ubuntu-24.04)`, `draft release`); otherwise read the first red step.
 3. Run **`installer-smoke`** on the same commit and record its link (section 0).
-4. Leave the **draft** unpublished until step X-1.
+4. Leave the **draft** unpublished until W-01 to W-09h and W-11 have passed and X-1 is done.
 
 ### 2.3 Publish CANDIDATE
 
-Do this after W-01 to W-04, when you are ready for X-1: Releases → the draft → leave *pre-release*
+Do this right after X-1, with W-01 to W-09h and W-11 passed: Releases → the draft → leave *pre-release*
 **unticked** (a pre-release is invisible to the updater) → **Publish**. Then
 `https://github.com/Sepiolina/MOCHI/releases/latest/download/latest.json` shows CANDIDATE's version.
 
@@ -119,8 +120,8 @@ Do this after W-01 to W-04, when you are ready for X-1: Releases → the draft �
 ## 3. The checklist (Windows 11 notebook)
 
 All steps are on your notebook (**host**). Network on unless a step says otherwise. Use the
-scratch folder. **Order:** W-01 to W-04 on PREVIOUS, then the updater (section 4, X-1 to X-7),
-then W-05 to W-10 on CANDIDATE, and W-11 last.
+scratch folder. **Order:** W-01 to W-09h and W-11 on CANDIDATE, installed from the draft; then the
+updater (section 4, X-1 to X-7) from PREVIOUS to CANDIDATE; W-10 last.
 
 ### W-01. Start state
 
@@ -129,7 +130,7 @@ then W-05 to W-10 on CANDIDATE, and W-11 last.
 
 ### W-02. Run the unsigned installer (SmartScreen)
 
-1. Double-click the `*-setup.exe` (download it from PREVIOUS's release page).
+1. Double-click the `*-setup.exe` (download it from CANDIDATE's draft: Releases → the draft → Assets; only you can see it, signed in to GitHub).
 - **Pass:** a blue **Windows protected your PC** window with *Unknown publisher* and a **More info → Run anyway** path; after it the MOCHI wizard opens. (No window at all is also acceptable.)
 - **Fail / stop:** "can't run on your PC" with no way on: that is **Smart App Control**. Do not turn it off on your daily machine; write `BLOCKED (Smart App Control)`, record it as a finding, and stop the Windows steps.
 
@@ -145,7 +146,7 @@ then W-05 to W-10 on CANDIDATE, and W-11 last.
 1. Start → `MOCHI`; open it.
 - **Pass:** an entry **MOCHI** with the app icon; a window titled **MOCHI** within seconds showing a toolbar (*Add*, *Extract*, *Test*, *Remove*, *Find*, *Info*, *More*, *Help*), **What would you like to do?** with two large buttons *Create archive* and *Open archive*, and a closed **Advanced** disclosure at the bottom (opening it shows the **Sections** links *Search names*, *Passphrases*, *Test, health, and repair*, *Other archive formats*, *Job runner self-test*, *Settings*; the exact set may differ slightly; what matters is that the window is up and readable); no error text.
 - **Fail:** no entry, a blank window after 30 s, a missing-web-view message, a crash.
-2. Settings → Apps → Installed apps → **MOCHI**: **Pass:** PREVIOUS's version, publisher *The MOCHI Project contributors*.
+2. Settings → Apps → Installed apps → **MOCHI**: **Pass:** CANDIDATE's version, publisher *The MOCHI Project contributors*.
 
 ### W-05. Help → User guide (command line), offline (F8)
 
@@ -252,9 +253,11 @@ WebDriver cannot press the mouse for the operating system's move or resize of a 
 
 ---
 
-## 4. The updater on this notebook, then final cleanup
+## 4. The final uninstall, then the updater on this notebook
 
-PREVIOUS is installed (W-02 to W-04 were done on it). Do X-1, publish CANDIDATE (2.3), then the rest.
+Do W-11 (below) first: it needs the draft's CANDIDATE still installed and leaves the notebook clean.
+Then download PREVIOUS's `*-setup.exe` from its release page and install it, answering **Yes** to
+the "Open with" question (X-7 needs it). Do X-1, publish CANDIDATE (2.3), then the rest.
 
 | # | Do this | **Pass looks like** | **Fail looks like** |
 |---|---|---|---|
@@ -273,13 +276,13 @@ PREVIOUS is installed (W-02 to W-04 were done on it). Do X-1, publish CANDIDATE 
 4. **Do not leave the edited file up:** until it is replaced, every MOCHI refuses this update. Delete the edited asset, upload the original, confirm `releases/latest/download/latest.json` carries the original signature, **then** do X-6.
 
 
-### W-09h. Dark mode and preview (releases 0.9.31 and later)
+### W-09h. Dark mode and preview (new in 0.9.31; Markdown in 1.0.0)
 
 CI covers both inside the app; this is what a person has to see.
 
 1. *More → Settings → General → Appearance*: **As the system** is chosen. Change Windows to dark (Settings → Personalization → Colors) with MOCHI open: **Pass:** MOCHI turns dark at once, in every open window, and all text stays readable. Choose **Light**, then **Dark**: **Pass:** each applies at once and is still set after restarting MOCHI. Put it back to **As the system**.
 2. In an archive with a text file, a picture and a `.md` file, double-click each one. **Pass:** a preview opens inside MOCHI, no other program starts, and nothing is written next to the archive. Enter and right-click → **Preview** do the same.
-3. In the `.md` preview switch between **Rendered** and **Code** (only in versions after 0.9.31). **Pass:** both show the file; clicking a link opens nothing, and a picture is only its description.
+3. In the `.md` preview switch between **Rendered** and **Code**. **Pass:** both show the file; clicking a link opens nothing, and a picture is only its description.
 
 ### W-09g. A slow drive, and side-by-side quick jobs (release 0.9.19)
 
@@ -315,11 +318,11 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 5. Right-click a large `.mochi` in Explorer → **Extract here**. Pause and resume in the small window. **Pass:** as steps 2 and 3; the extracted files pass a size comparison with the originals.
 6. Create an archive into a folder on a USB stick, pull the stick out midway. **Pass:** the card turns red with the error and **Try again**; nothing says it was saved.
 
-### W-10. Re-run W-04 on CANDIDATE
+### W-10. Re-run W-04 on the updated app (after X-7)
 
-**Pass:** the same as before, with CANDIDATE's version.
+**Pass:** the same as before, with CANDIDATE's version. You can keep this MOCHI installed.
 
-### W-11. Final uninstall: leaves nothing, restores everything *(Automated in the VMs; this is your machine, once)*
+### W-11. Uninstall: leaves nothing, restores everything *(Automated in the VMs; this is your machine, once)*
 
 1. Close MOCHI. Settings → Apps → Installed apps → **MOCHI** → **Uninstall**. **Pass:** an uninstall window runs and closes; MOCHI leaves the list. Uninstall NVDA too if you installed it only for this.
 2. In that window leave **Delete the application data** unticked. Explorer address bar: `%LOCALAPPDATA%\MOCHI`. **Pass:** only MOCHI's archive history is left (`heads.json`, `heads.json.lock`, the folder `evidence`), or the folder doesn't exist. **Fail:** anything else. Then install CANDIDATE once more and uninstall it with the box **ticked**: **Pass:** *"This folder doesn't exist."*
@@ -335,12 +338,12 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 4. Double-click `Ärchive & ço.mochi`. **Pass:** Windows asks how to open it (no program). **Fail:** MOCHI starts.
 5. Double-click `Zip & ç.zip` and right-click → Open with. **Pass:** it opens in the program from 1.2 step 4 and MOCHI is no longer offered. **Fail:** anything else changed.
 6. Observation, not a fail: `%APPDATA%\io.github.immerh8.mochi` and `%LOCALAPPDATA%\io.github.immerh8.mochi` (settings, web-view cache) stay after the uninstall with the box unticked and are gone after the one with it ticked.
-7. Delete `C:\mochi-scratch`.
+7. Keep `C:\mochi-scratch` for the updater steps; delete it after W-10.
 
 ### 4.1 After the checklist
 
 1. `releases/latest/download/latest.json` carries the original signature (X-5 step 4).
-2. Both releases stay published: they are ordinary versions, and 1.0.0 replaces them as the newest.
+2. Both releases stay published; CANDIDATE is now the newest.
 
 ---
 
@@ -391,7 +394,7 @@ Done by <you> on <date>
 | X-5 edited signature refused |  | same | same | same |
 | X-6 update installs CANDIDATE |  | same | same | same |
 | X-7 shell and opt-in survive the update |  | same | N/A | N/A |
-| W-10 W-04 again on CANDIDATE |  | N/A | N/A | N/A |
+| W-10 W-04 again on the updated app |  | N/A | N/A | N/A |
 | W-11 uninstall leaves nothing, `.zip` restored |  | AUTO | AUTO (`apt purge`) | AUTO (`apt purge`) |
 | WebView2 bootstrap | N/A (ships with Windows 11) | AUTO if `A-WEBVIEW2` PASS, else GAP | N/A | N/A |
 | Ubuntu double-click install, launcher, GNOME Files | N/A | N/A | not run on client hardware for 1.0 | not run on client hardware for 1.0 |
@@ -399,7 +402,7 @@ Done by <you> on <date>
 
 Where it goes:
 
-1. **The release notes.** Paste the header and table into the real release draft's description under **Release checklist results**. Do not publish with a FAIL, or a blank cell on the notebook.
+1. **The release notes.** Before publishing, paste the header and table into CANDIDATE's draft description under **Release checklist results**, with the X rows and W-10 marked `after publishing`. Do not publish with a FAIL, or any other blank cell on the notebook. After W-10, edit the published description and fill those rows in.
 2. **The audit F10 record.** Add one line to the release's description, below the table, and change nothing else:
 
    ```
