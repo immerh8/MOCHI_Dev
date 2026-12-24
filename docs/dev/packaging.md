@@ -369,9 +369,8 @@ It never publishes and never pushes a tag.
    if you like, and publish it. Publishing makes `latest.json` visible to installed apps
    (`releases/latest` is the newest *published, non-draft, non-prerelease* release).
 5. Do the release checklist below, including updating from the previous release.
-   `docs/dev/release-runbook.md` is the step-by-step version, with the owner's notebook steps and a
-   throwaway **0.9.0 / 0.9.1 test release pair** for the updater check, so that no real
-   version number is spent on it.
+   `docs/dev/release-runbook.md` is the step-by-step version, with the owner's notebook steps. Its
+   updater check goes from the newest published release to the next one.
 
 Never reuse a version: an app compares versions, and a `latest.json` for a lower or equal
 version offers nothing. To withdraw a bad release, delete or unpublish it (`releases/latest`
@@ -404,7 +403,8 @@ A `latest.json` whose `.sig` was edited is refused and nothing is installed.
 GitHub's Windows runners are Windows Server (plan O11). Before a release, on a clean
 Windows 10 22H2 and a Windows 11 *client* machine **without** WebView2 (or with it
 uninstalled): run the setup, confirm the bootstrapper installs WebView2 (this needs
-network), the app starts, the Start-menu entry exists, and uninstall leaves nothing in
+network), the app starts, the Start-menu entry exists, and uninstall leaves nothing but the archive
+history (`heads.json`, `heads.json.lock`, `evidence`; gone too if "Delete the application data" is ticked) in
 `%LOCALAPPDATA%\MOCHI`. On Ubuntu 22.04 and 24.04 desktops: install by double-click and
 by `apt install ./mochi_*.deb`, start from the launcher, remove.
 
@@ -449,7 +449,7 @@ and Windows 11 client machines check by hand:
   once, and after signing out and in only the new `mochi-shellext-<version>.dll` remains in
   `%LOCALAPPDATA%\MOCHI`. Uninstall: both entries vanish (Explorer may need a restart) and
   no `mochi-shellext-*` file remains after a restart.
-- Double-click a `.mochi` file with MOCHI already running: no second window or process.
+- Double-click a `.mochi` file with MOCHI already running: no second process; an archive that is already open is not opened twice, another gets its own window (or an empty one).
 - Install interactively: the foreign-format question defaults to No; with No, a `.zip`'s
   "Open with" list does not offer MOCHI; with Yes it does, and ZIP still opens in the
   program it did before.
@@ -457,7 +457,7 @@ and Windows 11 client machines check by hand:
   "Open with" → MOCHI: each shows its entries in the foreign archive section (read-only,
   "foreign format" label, no MOCHI health wording); an encrypted 7z or RAR asks for its
   password in the window; a ZIP named like a hostile archive lists its names as text. Do
-  the same from a second launch while MOCHI is running (no second window).
+  the same from a second launch while MOCHI is running (no second process).
 - Help → User guide: the bundled guide opens in the default browser, with no network, and its banner says it is written for the command line.
 - Uninstall, then search the registry: no `Mochi*`, `MOCHI.Archive`, or `MOCHI.Foreign`
   key remains, and `.mochi` files show no program.
@@ -466,7 +466,7 @@ and Windows 11 client machines check by hand:
 On Ubuntu 22.04 and 24.04 desktops (GNOME Files): after install, double-clicking a
 `.mochi` file opens MOCHI and its icon type reads "MOCHI archive"; "Open with" on a
 `.zip`, `.7z`, `.rar`, and `.tar.gz` lists MOCHI but the default stays Archive Manager;
-with MOCHI running, opening a second `.mochi` goes to the same window; `apt remove`
+with MOCHI running, opening a second `.mochi` opens its own window of the same process; `apt remove`
 leaves no "MOCHI archive" type; Help → User guide opens the installed guide in the default browser.
 
 **Accessibility (D7).** Machines can check names, structure, tab order, and contrast
@@ -497,7 +497,7 @@ read with it). Record the result in the release notes.
 - Windows Authenticode signing (decided against for 1.0), `.deb` or APT signing, and
   publishing a release without the owner's review (the workflow makes drafts only).
 - An update applied end to end on a real pair of published releases (the release checklist;
-  `docs/dev/release-runbook.md` section 7 sets up a test pair, 0.9.0 and 0.9.1, for it).
+  `docs/dev/release-runbook.md` sections 2 and 4 do it).
 - Icon artwork: the bundle uses the existing `src-tauri/icons/` set (32, 128, 256 px, `.ico`); a designed icon set is a separate task.
 - Nautilus extensions (1.x, O10). Foreign
   formats opened from the shell are browsed (D8, T20; fixes gate-1 audit finding F1) or
