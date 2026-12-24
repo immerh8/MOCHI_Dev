@@ -37,6 +37,9 @@ getrandom.workspace = true
 # An image's bytes to the preview window over JSON IPC (`preview`). MIT OR
 # Apache-2.0; already in the tree through Tauri.
 base64 = "0.22"
+# Parses a Markdown file for the preview's rendered view (`markdown`), without its
+# HTML writer. MIT.
+pulldown-cmark = { version = "0.13", default-features = false }
 # The client only: no ZIP/7z/RAR/tar parser is linked into the app process
 # (plan D8 rule 3; ci/check-invariants.sh checks `default-features = false`).
 # The helper binary it talks to is built from the same package and shipped
