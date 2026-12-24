@@ -1,0 +1,66 @@
+# Temporary (PR 133): compare the start time of the app before and after 0.9.31's features.
+name: tmp-start-time
+on:
+  push:
+    branches: [branch/project-thread-yoo0ib]
+    paths: [.github/workflows/tmp-start-time.yml]
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: start time (${{ matrix.first }} first, ${{ matrix.n }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [old, new]
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with: { key: e2e-windows-latest, save-if: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable
+      - name: Build both
+        shell: bash
+        run: |
+          set -e
+          mkdir -p /d/apps/old /d/apps/new
+          new=$(git rev-parse HEAD)
+          for v in "old e41ff1f" "new $new"; do
+            set -- $v
+            git checkout -q -f "$2"
+            (cd apps/mochi-desktop/ui && pnpm install --frozen-lockfile && pnpm build) > /dev/null
+            cargo build -q --locked -p mochi-desktop --features custom-protocol,e2e
+            cp target/debug/mochi-desktop.exe "/d/apps/$1/"
+          done
+      - name: Measure
+        shell: pwsh
+        run: |
+          $order = if ('${{ matrix.first }}' -eq 'old') { 'old','new','old','new','old','new' } else { 'new','old','new','old','new','old' }
+          $i = 0
+          foreach ($v in $order) {
+            $i++
+            $udf = Join-Path $env:RUNNER_TEMP "udf-$i"
+            New-Item -ItemType Directory -Force $udf | Out-Null
+            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+            $env:WEBVIEW2_USER_DATA_FOLDER = $udf
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath "D:\apps\$v\mochi-desktop.exe" -PassThru
+            $win = $null; $wv = $null; $dev = $null
+            while ($t.Elapsed.TotalSeconds -lt 120 -and -not $dev) {
+              if (-not $win) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { $win = $t.Elapsed.TotalSeconds } }
+              if (-not $wv -and (Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) { $wv = $t.Elapsed.TotalSeconds }
+              $c = [Net.Sockets.TcpClient]::new()
+              try { if ($c.ConnectAsync('127.0.0.1', 9222).Wait(200)) { $dev = $t.Elapsed.TotalSeconds } } catch {} finally { $c.Dispose() }
+              Start-Sleep -Milliseconds 100
+            }
+            "MEASURE start=$i version=$v window=$('{0:n1}' -f $win) webview_process=$('{0:n1}' -f $wv) devtools=$('{0:n1}' -f $dev)"
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep 4
+            Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 2
+          }
