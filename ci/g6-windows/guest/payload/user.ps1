@@ -672,9 +672,15 @@ function Main {
   Shot 'verbs-done'
   Stop-App
 
-  Check 'B-UNINSTALL' 'Uninstall (opt-in installed): install directory gone, shortcuts and Apps entry gone' {
+  Check 'B-UNINSTALL' 'Uninstall (opt-in installed): nothing but the user''s archive history left in the install directory, shortcuts and Apps entry gone' {
     $r = Uninstall-Mochi
-    if (Test-Path $InstallDir) { Fail $r }
+    # The app ran, so its archive history (spec B.2.22) is there; it is user data and stays
+    # unless "Delete the application data" is ticked (packaging/smoke-nsis.ps1 tests both).
+    if (Test-Path $InstallDir) {
+      $other = @(Get-ChildItem $InstallDir -Force | Where-Object { $_.Name -notin 'heads.json', 'heads.json.lock', 'evidence' })
+      if ($other.Count) { Fail $r }
+      $r = "only the archive history is left: $((Get-ChildItem $InstallDir -Force | ForEach-Object { $_.Name }) -join ', ')"
+    }
     if (@(Get-Shortcuts).Count) { Fail "a shortcut to MOCHI remains: $((Get-Shortcuts | ForEach-Object { $_.Link }) -join '; ')" }
     $r
   }

@@ -322,7 +322,7 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 ### W-11. Final uninstall: leaves nothing, restores everything *(Automated in the VMs; this is your machine, once)*
 
 1. Close MOCHI. Settings → Apps → Installed apps → **MOCHI** → **Uninstall**. **Pass:** an uninstall window runs and closes; MOCHI leaves the list. Uninstall NVDA too if you installed it only for this.
-2. Explorer address bar: `%LOCALAPPDATA%\MOCHI`. **Pass:** *"This folder doesn't exist."* **Fail:** it exists.
+2. In that window leave **Delete the application data** unticked. Explorer address bar: `%LOCALAPPDATA%\MOCHI`. **Pass:** only MOCHI's archive history is left (`heads.json`, `heads.json.lock`, the folder `evidence`), or the folder doesn't exist. **Fail:** anything else. Then install CANDIDATE once more and uninstall it with the box **ticked**: **Pass:** *"This folder doesn't exist."*
 3. PowerShell:
 
    ```powershell
@@ -334,7 +334,7 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
    **Pass:** no `MOCHI.Archive` or `MOCHI.Foreign` key, no `Mochi*` verb key, no `MOCHI.Foreign` value under an `OpenWithProgids` key. No `HKCU\SOFTWARE\The MOCHI Project contributors` key either (Tauri's install-location key; the uninstaller removes it). **Expected, write it down:** keys under `Explorer\FileExts`, `RecentDocs`, `AppCompatFlags`, `MuiCache`, `Start\TileProperties` are Windows noting that the app ran: list them, they are not a fail. **Fail:** any other `Mochi*` key.
 4. Double-click `Ärchive & ço.mochi`. **Pass:** Windows asks how to open it (no program). **Fail:** MOCHI starts.
 5. Double-click `Zip & ç.zip` and right-click → Open with. **Pass:** it opens in the program from 1.2 step 4 and MOCHI is no longer offered. **Fail:** anything else changed.
-6. Observation, not a fail: `%APPDATA%\io.github.immerh8.mochi` and `%LOCALAPPDATA%\io.github.immerh8.mochi` (settings, web-view cache) stay after an uninstall that does not delete application data. Write whether the uninstaller offered to delete it.
+6. Observation, not a fail: `%APPDATA%\io.github.immerh8.mochi` and `%LOCALAPPDATA%\io.github.immerh8.mochi` (settings, web-view cache) stay after the uninstall with the box unticked and are gone after the one with it ticked.
 7. Delete `C:\mochi-scratch`.
 
 ### 4.1 After the checklist

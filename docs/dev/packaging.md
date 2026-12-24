@@ -403,7 +403,8 @@ A `latest.json` whose `.sig` was edited is refused and nothing is installed.
 GitHub's Windows runners are Windows Server (plan O11). Before a release, on a clean
 Windows 10 22H2 and a Windows 11 *client* machine **without** WebView2 (or with it
 uninstalled): run the setup, confirm the bootstrapper installs WebView2 (this needs
-network), the app starts, the Start-menu entry exists, and uninstall leaves nothing in
+network), the app starts, the Start-menu entry exists, and uninstall leaves nothing but the archive
+history (`heads.json`, `heads.json.lock`, `evidence`; gone too if "Delete the application data" is ticked) in
 `%LOCALAPPDATA%\MOCHI`. On Ubuntu 22.04 and 24.04 desktops: install by double-click and
 by `apt install ./mochi_*.deb`, start from the launcher, remove.
 
