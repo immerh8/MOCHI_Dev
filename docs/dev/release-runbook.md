@@ -2,7 +2,7 @@
 
 The owner's checklist for `docs/dev/packaging.md` ("Release checklist (not reproducible on
 CI)"; gate-1 audit finding F10). **One Windows 11 notebook, no virtual
-machines, one sitting (about two hours, most of it waiting for two release builds).**
+machines, one sitting (about two hours).** The one release build it needs runs beforehand.
 Each step says what a pass and a fail look like. Fill in the results table (section 6).
 
 **Rules.** A step passes only if you saw its "pass". Not done = `NOT RUN`, never PASS.
@@ -75,20 +75,25 @@ Network off: the Wi-Fi flyout → Wi-Fi off, or Airplane mode; unplug the cable.
 
 ---
 
-## 2. The test release pair for the updater
+## 2. The two releases for the updater
 
-The updater test needs two published releases. To spend no real version, publish a throwaway
-pair **0.9.0 then 0.9.1** as ordinary releases through the draft-only `release` workflow
-(`.github/workflows/release.yml`; it never publishes by itself). 1.0.0 later supersedes both.
-**You install 0.9.0 as your first install (W-02), update it to 0.9.1 (X-6), and run the rest
-of the checklist on the updated app**, so everything happens once. The 0.9.x commits are cut
-from the candidate commit, so the code is the candidate's; only the version and notes differ.
-The candidate's own installer bytes are covered by the automated run.
+The updater test needs two published releases. Both are real ones (changed 2026-12-24; before,
+it was a throwaway pair 0.9.0 and 0.9.1, which stopped working once newer versions were public:
+an app is never offered a lower version).
 
-> **Cautions.** (1) While 0.9.1 is published, any older MOCHI that checks for updates is
-> offered it: publish only when ready and delete both releases at the end (4.1). (2) GitHub
-> picks `releases/latest` by the **date of the tagged commit**, not by version: delete the
-> pair before 1.0.0 is published, or make sure the 0.9.x commits are older than 1.0.0's.
+| Name below | What it is | Now |
+|---|---|---|
+| **PREVIOUS** | the newest release already published | 0.9.31 |
+| **CANDIDATE** | the next 0.9.x, built from the commit that is to become 1.0.0 | 0.9.32 |
+
+**You install PREVIOUS first (W-02), update it to CANDIDATE (X-6), and run the rest of the
+checklist on the updated app**, so everything happens once and on the release build itself.
+When every step passes, 1.0.0 is CANDIDATE's commit plus the version number and the release
+notes, nothing else. Any other change means a new CANDIDATE and the steps it touches again.
+
+> **Cautions.** (1) CANDIDATE is an ordinary release: every installed MOCHI that checks for
+> updates is offered it, so publish it only when you would give it to users. (2) Never reuse a
+> version. If a step fails, fix it and publish the next 0.9.x as the new CANDIDATE.
 
 ### 2.1 One-time setup (GitHub web interface)
 
@@ -96,28 +101,26 @@ The candidate's own installer bytes are covered by the automated run.
    `TAURI_SIGNING_PRIVATE_KEY` = the entire text of the updater private key file (open it in a text editor, select all, copy, paste); `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = its password. **The key must have a password** (secrets cannot be empty and the workflow needs both; a key made without one must be regenerated, which changes the public key and needs a new release). Its public half is already in `apps/mochi-desktop/src-tauri/tauri.conf.json` (key ID `A2FEEBF78C743221`). Never put any of it in the repository, an issue, a chat or a screenshot.
 2. Without both secrets the workflow stops in `preflight` and names the missing one.
 
-### 2.2 Publish 0.9.0
+### 2.2 Build CANDIDATE, but do not publish it yet
 
-In a clone of the repository:
+1. Make the release as `docs/dev/packaging.md` ("Releasing", steps 2 and 3) says: the version in both files, `cargo update --workspace`, `docs/release-notes/v<CANDIDATE>.txt`, merged to `main`, then Actions → *release* → Run workflow on `main`.
+2. The **release** run is green (`preflight`, both `build`s, `smoke (ubuntu-24.04)`, `draft release`); otherwise read the first red step.
+3. Run **`installer-smoke`** on the same commit and record its link (section 0).
+4. Leave the **draft** unpublished until step X-1.
 
-1. `git switch -c release-test/0.9 <candidate commit>`.
-2. Set `0.9.0` in **both** `apps/mochi-desktop/src-tauri/tauri.conf.json` (`"version"`) and `Cargo.toml` (`[workspace.package]`), then `cargo update --workspace` (the installer is built with `--locked`, so `Cargo.lock` must carry the same version).
-3. Write `docs/release-notes/v0.9.0.txt`: `Test release for the 1.0 checklist, do not use.` (the app shows it as text).
-4. Commit `TEST RELEASE 0.9.0, do not merge`; `git push -u origin release-test/0.9`; `git tag v0.9.0 && git push origin v0.9.0`. **Never merge this branch.** (No tag by hand: Actions → *release* → Run workflow on that branch; the tag is made when you publish.)
-5. The **release** run is green (`preflight`, both `build`s, `smoke (ubuntu-24.04)`, `draft release`); otherwise read the first red step.
-6. Releases → the **draft** → Edit: add **"Test release for the 1.0 checklist, do not use."** at the top, leave *pre-release* **unticked** (a pre-release is invisible to the updater), **Publish**.
-7. `https://github.com/Sepiolina/MOCHI/releases/latest/download/latest.json` shows `"version": "0.9.0"`.
+### 2.3 Publish CANDIDATE
 
-### 2.3 Publish 0.9.1
-
-Same branch: version `0.9.1` in both files, `cargo update --workspace`, `docs/release-notes/v0.9.1.txt` = `Test release for the 1.0 checklist, do not use. Newer than 0.9.0.`, commit, push, tag `v0.9.1`, green run, edit the description, publish. Do this **after** W-02 to W-05, when you are ready for X-1.
+Do this after W-01 to W-04, when you are ready for X-1: Releases → the draft → leave *pre-release*
+**unticked** (a pre-release is invisible to the updater) → **Publish**. Then
+`https://github.com/Sepiolina/MOCHI/releases/latest/download/latest.json` shows CANDIDATE's version.
 
 ---
 
 ## 3. The checklist (Windows 11 notebook)
 
 All steps are on your notebook (**host**). Network on unless a step says otherwise. Use the
-scratch folder. Install the **0.9.0** setup from its published release.
+scratch folder. **Order:** W-01 to W-04 on PREVIOUS, then the updater (section 4, X-1 to X-7),
+then W-05 to W-10 on CANDIDATE, and W-11 last.
 
 ### W-01. Start state
 
@@ -126,22 +129,23 @@ scratch folder. Install the **0.9.0** setup from its published release.
 
 ### W-02. Run the unsigned installer (SmartScreen)
 
-1. Double-click the `*-setup.exe` (download it from the 0.9.0 release page).
+1. Double-click the `*-setup.exe` (download it from PREVIOUS's release page).
 - **Pass:** a blue **Windows protected your PC** window with *Unknown publisher* and a **More info → Run anyway** path; after it the MOCHI wizard opens. (No window at all is also acceptable.)
 - **Fail / stop:** "can't run on your PC" with no way on: that is **Smart App Control**. Do not turn it off on your daily machine; write `BLOCKED (Smart App Control)`, record it as a finding, and stop the Windows steps.
 
 ### W-03. The wizard
 
 1. *Next*, *Install*; tick nothing extra. Near the end a question appears: *"Also offer MOCHI in the "Open with" list for ZIP, 7z, RAR, TAR, TGZ and GZ files?"*
-- **Pass:** the question appears with **No** the highlighted default and text saying it does not make MOCHI the default program; no administrator prompt for MOCHI. **Now click Yes** (W-07 needs it; undone by the uninstall).
-- **Fail:** no question, **Yes** the default, or an administrator prompt naming MOCHI.
+- **Pass:** the question appears with **No** the highlighted default and text saying it does not make MOCHI the default program. **Now click Yes** (W-07 needs it; undone by the uninstall).
+- **Pass, Windows 11:** at most one administrator prompt, naming **Windows PowerShell**: it adds the certificate of MOCHI's right-click menu (owner decision 2026-12-17). Accept it. No prompt is right if this PC trusts the certificate already.
+- **Fail:** no question, **Yes** the default, a second administrator prompt, or one naming MOCHI.
 
 ### W-04. Start menu and first start
 
 1. Start → `MOCHI`; open it.
 - **Pass:** an entry **MOCHI** with the app icon; a window titled **MOCHI** within seconds showing a toolbar (*Add*, *Extract*, *Test*, *Remove*, *Find*, *Info*, *More*, *Help*), **What would you like to do?** with two large buttons *Create archive* and *Open archive*, and a closed **Advanced** disclosure at the bottom (opening it shows the **Sections** links *Search names*, *Passphrases*, *Test, health, and repair*, *Other archive formats*, *Job runner self-test*, *Settings*; the exact set may differ slightly; what matters is that the window is up and readable); no error text.
 - **Fail:** no entry, a blank window after 30 s, a missing-web-view message, a crash.
-2. Settings → Apps → Installed apps → **MOCHI**: **Pass:** version 0.9.0, publisher *The MOCHI Project contributors*.
+2. Settings → Apps → Installed apps → **MOCHI**: **Pass:** PREVIOUS's version, publisher *The MOCHI Project contributors*.
 
 ### W-05. Help → User guide (command line), offline (F8)
 
@@ -152,12 +156,22 @@ scratch folder. Install the **0.9.0** setup from its published release.
 
 ### W-06. The MOCHI right-click menu (the menu display is yours; the entries themselves are Automated)
 
-**Layout changed 2026-10-20 (owner decision, O10): the menu is flat, with no "MOCHI" submenu.** Read every "MOCHI ▸ X" below as the flat entry X. Every file and folder shows exactly two entries, **Add to archive...** and **Add to "<Name>.mochi"** (drawn by `mochi-shellext.dll`; the name is the file's name without extension, the folder's name, or for several items their folder's name); **Amended 2026-12-17 (owner request): in the classic menu they sit in the submenu of one "MOCHI" entry that carries the MOCHI icon** (small, crisp, transparent background, also on a high-DPI display and in dark mode), as WinRAR's; if the icon cannot be loaded the entry still appears without it. On Windows 11 "Show more options" shows that "MOCHI" entry exactly once (the packaged one; the classic handler then adds nothing). **Find (added with MOCHI Find):** when the selection contains a folder (one, several, or folders among files) a third entry, **Find in MOCHI archives**, follows them; on the empty space of an open folder it is the only MOCHI entry; on files only it is absent. Choosing it opens MOCHI's Find window already scanning those folders (files in the selection are ignored). Check the Thai and Chinese labels under those display languages, and Find on a folder on a network share and on a folder whose path is longer than 260 characters (the latter shows no entry on the background menu). **Extract (added 2026-12-21):** on an archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst, gz) the submenu starts with **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"** and **Extract Here** (as WinRAR's, 2026-12-22); for several archives only **Extract each archive to separate folder** and **Extract Here**. `.mochi` files also show **Open with MOCHI** and **Extract to a new folder** as flat entries (the flat **Extract here** was removed 2026-12-21). Also do the Windows 11 client check in `docs/dev/packaging.md` (Release checklist, Shell integration): the labels, and an update while Explorer runs (locked DLL). The guest checks `A-ASSOC-VERBS`, `B-ASSOC-VERBS` and `B-VERB-ADD-*` (`ci/g6-windows/guest/payload/user.ps1`) read the new layout.
+**The menu now (owner decisions of 2026-12-17, 2026-12-21 and 2026-12-22).** One **MOCHI** entry with the MOCHI icon and a submenu, in the Windows 11 short menu and, exactly once, under **Show more options**. If the icon cannot be loaded the entry still appears without it.
+
+| Selected | The MOCHI submenu |
+|---|---|
+| a file | **Add to archive...**, **Add to "<Name>.mochi"** (the file's name without extension; for several items their folder's name) |
+| a folder, or folders among files | the same two, then **Find in MOCHI archives** |
+| the empty space of an open folder | **Find in MOCHI archives** alone |
+| one archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst, gz) | **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, then the two Add entries |
+| several archives | **Extract each archive to separate folder**, **Extract Here**, then the two Add entries |
+
+Under **Show more options** a `.mochi` file also shows **Open with MOCHI** and **Extract to a new folder** beside the MOCHI entry. **Find in MOCHI archives** opens the Find window already scanning those folders (files in the selection are ignored). Also check: the icon is small and crisp with a transparent background, also on a high-DPI display and in dark mode; the Thai and Chinese labels under those display languages; Find on a folder on a network share, and on one whose path is longer than 260 characters (no entry on its empty space). Do the Windows 11 client check in `docs/dev/packaging.md` (Release checklist, Shell integration) too: the labels, and an update while Explorer runs (locked DLL). The guest checks `A-ASSOC-VERBS`, `B-ASSOC-VERBS` and `B-VERB-ADD-*` (`ci/g6-windows/guest/payload/user.ps1`) read this layout.
 
 Close MOCHI first each time. In the scratch folder:
 
 1. Right-click `Ärchive & ço.mochi` → **Show more options** (or Shift+F10).
-- **Pass:** the classic menu has one entry **MOCHI** with a **▸**; hovering lists **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, **Add to archive...**, **Add to "<Name>.mochi"** in that order; **Open with MOCHI** and **Extract to a new folder** stand beside it, and there is no second "Extract here". (Windows 11's first short menu does not show it; that is expected, O10.)
+- **Pass:** the classic menu has one entry **MOCHI** with a **▸**; hovering lists **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, **Add to archive...**, **Add to "<Name>.mochi"** in that order; **Open with MOCHI** and **Extract to a new folder** stand beside it, and there is no second "Extract here". Then right-click it without **Show more options**: **Pass:** the Windows 11 short menu has the same **MOCHI** entry and submenu, each entry with the icon.
 2. **MOCHI ▸ Open with MOCHI** → **Pass:** the full window shows the archive (snapshots, folder contents); nothing written next to it.
 3. **MOCHI ▸ Extract here** → **Pass:** only a **small** window (not the full program) with a progress bar and then "Extracted … into …", with **Show in folder** and **Close**; the files are in a new folder named for the archive (its top level has several; an archive with one file or folder puts that next to itself, with no folder around it); no existing file changed. **Fail:** files loose next to the archive, the full window opens, or the small window never ends.
    - *(Owner request 2026-12-23.)* **MOCHI ▸ Extract Files...** → **Pass:** a **small** Extract window with MOCHI's own title bar; the folder is the one the archive is in; nothing is written until **Extract**. Untick the new folder and extract again: it asks about the files already there in the same small window. **Fail:** the full window opens, or the folder is another one.
@@ -166,8 +180,8 @@ Close MOCHI first each time. In the scratch folder:
 5. **MOCHI ▸ Extract to a new folder** → **Pass:** a folder named for the archive that did not exist before (if one did, `… (2)`); an existing folder is left alone. **Show in folder** opens it.
    - *(Owner decision 2026-11-11.)* In the full window, **Extract to…** the same archive into a folder where you first put a file with one of its names (and the folder it came from): **Pass:** a short question "N files already exist in …" lists the names; **Add only new files** keeps your file and adds the rest into the existing folder; run it again and choose **Replace**: your file is now in the **Recycle Bin** (right-click → Restore puts it back where it was) and the archive's is in its place; the result line says "N replaced". **Fail:** your file is deleted rather than in the Recycle Bin, or anything is replaced without being asked.
    - *(Owner request 2026-11-09.)* **Pass:** when it finishes, the new folder **opens by itself in a new Explorer window** and the small window says it was opened; **Open the folder when done** is ticked. Type a new name in **Folder name** → **Rename**: the folder has the new name (a name that already exists, even an empty folder, is refused and nothing changes). **Move to…** → pick another folder on the same drive: the folder moves there, keeping its name; a folder on another drive is refused with a message and nothing is copied. Untick **Open the folder when done**, close, run **Extract to a new folder** again: **Pass:** no Explorer window opens; the box is still unticked after restarting MOCHI. Tick it again. **Fail:** Explorer opens an existing window's folder instead of a new window, a rename replaces anything, or the choice is forgotten.
-6. Right-click `Note é & more.txt` → **MOCHI ▸ Add to archive** → **Pass:** the small window says "Archive created: Note é & more.mochi" and that it is a local commit (it does not say backed up or safe); the archive is next to the file. Again: `… (2).mochi`, the first untouched.
-7. Select three files (Ctrl+click) → **MOCHI ▸ Add to archive** → **Pass:** **one** small window and **one** archive named for the folder. **Fail:** three archives or three windows.
+6. Right-click `Note é & more.txt` → **MOCHI ▸ Add to "Note é & more.mochi"** → **Pass:** the small window says "Archive created: Note é & more.mochi" and that it is a local commit (it does not say backed up or safe); the archive is next to the file. Again: `… (2).mochi`, the first untouched.
+7. Select three files (Ctrl+click) → **MOCHI ▸ Add to "<folder>.mochi"** → **Pass:** **one** small window and **one** archive named for the folder. **Fail:** three archives or three windows.
 8. Right-click the folder `Folder & ü` → **MOCHI ▸ Add to archive...** → **Pass:** a **small** "Add to archive" form (archive name `Folder & ü.mochi`, Browse…, Format, Level, OK, Cancel); the full window does not open; nothing written until you press OK. Choose Format **ZIP** → the name ends in `.zip`; OK → one `.zip` next to the folder.
 9. With MOCHI open, double-click `Second é & copy.mochi` → **Pass:** the **same** window shows it; Task Manager lists **one** MOCHI. **Fail:** a second window.
 10. Throughout: **Pass:** every entry used the right file despite the spaces, accents and `&`. **Fail:** "could not open", the wrong file, or a name cut at the `&`.
@@ -240,24 +254,32 @@ WebDriver cannot press the mouse for the operating system's move or resize of a 
 
 ## 4. The updater on this notebook, then final cleanup
 
-Install the **0.9.0** release (W-02 to W-09 were done on it). Publish **0.9.1** now (2.3). Then:
+PREVIOUS is installed (W-02 to W-04 were done on it). Do X-1, publish CANDIDATE (2.3), then the rest.
 
 | # | Do this | **Pass looks like** | **Fail looks like** |
 |---|---|---|---|
 | X-1 | Settings → **Updates**: the box **Check for updates when MOCHI starts (off unless you turn it on)** is **unticked**. Close MOCHI, flush the cache, start it, wait 30 s (1.3) | *"MOCHI will not check for updates by itself."* and **no** `github.com` lookup | a `github.com` request with the box off |
-| X-2 | Tick the box. Close, flush, start, wait 30 s | *"MOCHI will check once each time it starts…"*, **one** `github.com` lookup, and 0.9.1 offered; **nothing installed** (version line still 0.9.0) | no request, or anything installed by itself |
+| X-2 | Tick the box. Close, flush, start, wait 30 s | *"MOCHI will check once each time it starts…"*, a `github.com` lookup, and a small popup *"MOCHI <CANDIDATE> is available"*; **nothing installed** (version line still PREVIOUS). Start it again: no popup a second time, the status bar still says so | no request, or anything installed by itself |
 | X-3 | Untick. **Network off**. **Check for updates** | *"Could not reach the update server. Check your connection and try again. Nothing was changed."* | crash, silent hang, a success message |
-| X-4 | Network on. **Check for updates** | *"Version 0.9.1 is available. You are running version 0.9.0."*, **Release notes** with the one test line as **plain text**, buttons **Not now** / **Download and install**. Press **Not now**; still 0.9.0 | markup in the notes, an install starting by itself |
-| X-5 | **Edited signature**, see below | *"The update's signature did not match, so it was refused. Nothing was installed."*; stays 0.9.0 | the installer starts, the version changes, any success text |
-| X-6 | Restore the real `latest.json`. **Check for updates → Download and install** | a progress readout, **MOCHI closes**, the installer's small progress bar runs (no questions), the **new version starts** (else open it from Start). Settings → Updates: *"You are running version 0.9.1."*; Settings → Apps: **0.9.1** | the app vanishes and nothing returns, an error box, still 0.9.0 |
-| X-7 | After the update: right-click `Zip & ç.zip` → Open with; the MOCHI submenu on a `.mochi`; double-click a `.mochi` | all of W-06/W-07 still there (the submenu once, no leftover flat "Extract here"); MOCHI **still offered** for ZIP (an update keeps the opt-in); association intact | the opt-in or a verb vanished |
+| X-4 | Network on. **Check for updates** | *"Version <CANDIDATE> is available. You are running version <PREVIOUS>."*, **Release notes** as **plain text**, buttons **Not now** / **Download and install**. Press **Not now**; still PREVIOUS | markup in the notes, an install starting by itself |
+| X-5 | **Edited signature**, see below | *"The update's signature did not match, so it was refused. Nothing was installed."*; stays PREVIOUS | the installer starts, the version changes, any success text |
+| X-6 | Restore the real `latest.json`. **Check for updates → Download and install** | a progress readout, **MOCHI closes**, the installer's small progress bar runs (no questions), the **new version starts** (else open it from Start). Settings → Updates: *"You are running version <CANDIDATE>."*; Settings → Apps: the same | the app vanishes and nothing returns, an error box, still PREVIOUS |
+| X-7 | After the update: right-click `Zip & ç.zip` → Open with; the MOCHI submenu on a `.mochi`; double-click a `.mochi` | the MOCHI submenu is there once, with no leftover flat "Extract here"; MOCHI **still offered** for ZIP (an update keeps the opt-in); association intact | the opt-in or a verb vanished |
 
 **X-5, the edited `.sig`.** The signature inside `latest.json` is the same text as the installer's `.sig`.
-1. On the **0.9.1** release page download `latest.json`, open it in a text editor, change **one letter in the middle** of the long `"signature"` text for `windows-x86_64…`, save as `latest.json`.
+1. On CANDIDATE's release page download `latest.json`, open it in a text editor, change **one letter in the middle** of the long `"signature"` text for `windows-x86_64…`, save as `latest.json`.
 2. Release → Edit: delete the `latest.json` asset, upload the edited one, **Update release**. Keep the original.
 3. Wait a minute; **Check for updates → Download and install** (the signature is checked after the download). Pass/fail as in the table.
-4. Delete the edited asset, upload the original, confirm `releases/latest/download/latest.json` carries the original signature, **then** do X-6.
+4. **Do not leave the edited file up:** until it is replaced, every MOCHI refuses this update. Delete the edited asset, upload the original, confirm `releases/latest/download/latest.json` carries the original signature, **then** do X-6.
 
+
+### W-09h. Dark mode and preview (releases 0.9.31 and later)
+
+CI covers both inside the app; this is what a person has to see.
+
+1. *More → Settings → General → Appearance*: **As the system** is chosen. Change Windows to dark (Settings → Personalization → Colors) with MOCHI open: **Pass:** MOCHI turns dark at once, in every open window, and all text stays readable. Choose **Light**, then **Dark**: **Pass:** each applies at once and is still set after restarting MOCHI. Put it back to **As the system**.
+2. In an archive with a text file, a picture and a `.md` file, double-click each one. **Pass:** a preview opens inside MOCHI, no other program starts, and nothing is written next to the archive. Enter and right-click → **Preview** do the same.
+3. In the `.md` preview switch between **Rendered** and **Code** (only in versions after 0.9.31). **Pass:** both show the file; clicking a link opens nothing, and a picture is only its description.
 
 ### W-09g. A slow drive, and side-by-side quick jobs (release 0.9.19)
 
@@ -293,9 +315,9 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 5. Right-click a large `.mochi` in Explorer → **Extract here**. Pause and resume in the small window. **Pass:** as steps 2 and 3; the extracted files pass a size comparison with the originals.
 6. Create an archive into a folder on a USB stick, pull the stick out midway. **Pass:** the card turns red with the error and **Try again**; nothing says it was saved.
 
-### W-10. Re-run W-04 step 2 and W-05 on 0.9.1
+### W-10. Re-run W-04 on CANDIDATE
 
-**Pass:** the same as before, version 0.9.1.
+**Pass:** the same as before, with CANDIDATE's version.
 
 ### W-11. Final uninstall: leaves nothing, restores everything *(Automated in the VMs; this is your machine, once)*
 
@@ -315,13 +337,10 @@ WebDriver cannot double-click in Explorer, use the shell's right-click menu, or 
 6. Observation, not a fail: `%APPDATA%\io.github.immerh8.mochi` and `%LOCALAPPDATA%\io.github.immerh8.mochi` (settings, web-view cache) stay after an uninstall that does not delete application data. Write whether the uninstaller offered to delete it.
 7. Delete `C:\mochi-scratch`.
 
-### 4.1 Clean up the test pair (do right after X-7, before W-11 if you like)
+### 4.1 After the checklist
 
-1. Releases → `MOCHI 0.9.1` → delete (trash) → confirm; the same for `MOCHI 0.9.0`.
-2. `git push origin --delete v0.9.0 v0.9.1 release-test/0.9`.
-3. `https://github.com/Sepiolina/MOCHI/releases/latest` no longer lists 0.9.x.
-
-Nothing in the repository changes for the pair: the branch is never merged, the key is in no file, and no endpoint, key or `requireSignedVersion` setting is touched.
+1. `releases/latest/download/latest.json` carries the original signature (X-5 step 4).
+2. Both releases stay published: they are ordinary versions, and 1.0.0 replaces them as the newest.
 
 ---
 
@@ -344,7 +363,7 @@ Header (paste into the release notes):
 Candidate: commit <sha>, tag v<version>; installers sha256 <hash> (Windows) <hash> (Ubuntu)
 installer-smoke run: <link> (verdict, date)
 Windows 11 <edition> <display version> build <build> (winver); NVDA <version>
-Test release pair: v0.9.0 / v0.9.1, runs <links>, deleted <date>
+Updated from v<PREVIOUS> to v<CANDIDATE>, release run <link>
 Done by <you> on <date>
 ```
 
@@ -361,14 +380,18 @@ Done by <you> on <date>
 | W-09c the window's own title bar: move, double-click, edge resize, Alt+F4, shadow, contrast |  | not run | not run | not run |
 | W-09d Settings → Speed: all cores by default, one core remembered, Task Manager shows the difference |  | not run | not run | not run |
 | W-09e pause, resume, time left, Cancel while paused, red error card |  | not run | not run | not run |
+| W-09b one window per archive |  | not run | not run | not run |
+| W-09f fast extract |  | not run | not run | not run |
+| W-09g slow drive, side-by-side quick jobs |  | not run | not run | not run |
+| W-09h dark mode, preview |  | not run | not run | not run |
 | X-1 start-up check off: no request |  | not run on client hardware for 1.0 | same | same |
 | X-2 on: one request |  | same | same | same |
 | X-3 network off message |  | same | same | same |
-| X-4 shows 0.9.1, notes as text, installs nothing |  | same | same | same |
+| X-4 shows CANDIDATE, notes as text, installs nothing |  | same | same | same |
 | X-5 edited signature refused |  | same | same | same |
-| X-6 update installs 0.9.1 |  | same | same | same |
+| X-6 update installs CANDIDATE |  | same | same | same |
 | X-7 shell and opt-in survive the update |  | same | N/A | N/A |
-| W-10 version 0.9.1 re-check |  | N/A | N/A | N/A |
+| W-10 W-04 again on CANDIDATE |  | N/A | N/A | N/A |
 | W-11 uninstall leaves nothing, `.zip` restored |  | AUTO | AUTO (`apt purge`) | AUTO (`apt purge`) |
 | WebView2 bootstrap | N/A (ships with Windows 11) | AUTO if `A-WEBVIEW2` PASS, else GAP | N/A | N/A |
 | Ubuntu double-click install, launcher, GNOME Files | N/A | N/A | not run on client hardware for 1.0 | not run on client hardware for 1.0 |

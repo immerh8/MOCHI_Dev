@@ -369,9 +369,8 @@ It never publishes and never pushes a tag.
    if you like, and publish it. Publishing makes `latest.json` visible to installed apps
    (`releases/latest` is the newest *published, non-draft, non-prerelease* release).
 5. Do the release checklist below, including updating from the previous release.
-   `docs/dev/release-runbook.md` is the step-by-step version, with the owner's notebook steps and a
-   throwaway **0.9.0 / 0.9.1 test release pair** for the updater check, so that no real
-   version number is spent on it.
+   `docs/dev/release-runbook.md` is the step-by-step version, with the owner's notebook steps. Its
+   updater check goes from the newest published release to the next one.
 
 Never reuse a version: an app compares versions, and a `latest.json` for a lower or equal
 version offers nothing. To withdraw a bad release, delete or unpublish it (`releases/latest`
@@ -497,7 +496,7 @@ read with it). Record the result in the release notes.
 - Windows Authenticode signing (decided against for 1.0), `.deb` or APT signing, and
   publishing a release without the owner's review (the workflow makes drafts only).
 - An update applied end to end on a real pair of published releases (the release checklist;
-  `docs/dev/release-runbook.md` section 7 sets up a test pair, 0.9.0 and 0.9.1, for it).
+  `docs/dev/release-runbook.md` sections 2 and 4 do it).
 - Icon artwork: the bundle uses the existing `src-tauri/icons/` set (32, 128, 256 px, `.ico`); a designed icon set is a separate task.
 - Nautilus extensions (1.x, O10). Foreign
   formats opened from the shell are browsed (D8, T20; fixes gate-1 audit finding F1) or
