@@ -38,7 +38,7 @@ Windows' own "Open with" list are the real ones. It cannot see menus, dialogs or
 | Uninstall leaves nothing | `A-UNINSTALL`, `A-LEFTOVERS`, `B-UNINSTALL`, `B-LEFTOVERS` (no `Mochi*`, `MOCHI.Archive`, `MOCHI.Foreign` key or value, no program for `.mochi`, install folder and shortcuts gone), and `A-INSTALL-KEY` / `B-INSTALL-KEY` (Tauri's install-location key `HKCU\SOFTWARE\The MOCHI Project contributors\MOCHI` is gone; `packaging/nsis/hooks.nsh` removes it on uninstall, not on update). Windows' own traces of the app having run (MuiCache, Start tile cache, compatibility records) are listed and ignored | the same on your notebook, once, at the very end (W-11) |
 | `.mochi` association, the three "MOCHI" submenus and every entry registered with its exact command | `A-ASSOC-VERBS`, `B-ASSOC-VERBS` | the menu showing them (W-06) |
 | Each submenu entry starts MOCHI on a path with spaces, accents and `&`; the quick entries write at once and replace nothing, one archive for three launches | `B-VERB-*` (the entry's registered command with `%1` replaced, as Explorer runs it) | right-clicking (W-06) |
-| Double-click opens MOCHI; a second open reuses the window | `B-DOUBLE-CLICK`, `B-SINGLE-INSTANCE` | W-06 |
+| Double-click opens MOCHI; a second open goes to the running app | `B-DOUBLE-CLICK`, `B-SINGLE-INSTANCE` | W-06 |
 | Opt-in off by default, on with `/ASSOCIATE_FOREIGN`, no default taken; Windows' own `.zip` "Open with" list | `A-FOREIGN-OFF`, `B-FOREIGN-ON`, `B-OPENWITH-ZIP` | the wizard question defaulting to **No**, the menu (W-03, W-07) |
 | Each foreign format opens read-only | `B-FOREIGN-OPEN-*` | passwords, hostile names (W-07) |
 | Ubuntu 22.04 / 24.04: `apt install ./*.deb`, type and "Open with" registration, launcher start under Xvfb, hard path, one window, `apt remove`/`purge` leave nothing | `U-*`. Finding (`U-DEFAULT-BY-ORDER`, INFO): with no desktop defaults list naming a program, the fallback default for a type is the first handler in `mimeinfo.cache`, and `MOCHI.desktop` sorts before `org.gnome.FileRoller.desktop` (`update-desktop-database` orders handlers by file name, so a lower-case `mochi.desktop` would sort first too); whether that happens on a real Ubuntu desktop depends on its own defaults list | **not run on client hardware for 1.0**: double-click install, GNOME Files, Orca, the launcher |
@@ -183,7 +183,7 @@ Close MOCHI first each time. In the scratch folder:
 6. Right-click `Note é & more.txt` → **MOCHI ▸ Add to "Note é & more.mochi"** → **Pass:** the small window says "Archive created: Note é & more.mochi" and that it is a local commit (it does not say backed up or safe); the archive is next to the file. Again: `… (2).mochi`, the first untouched.
 7. Select three files (Ctrl+click) → **MOCHI ▸ Add to "<folder>.mochi"** → **Pass:** **one** small window and **one** archive named for the folder. **Fail:** three archives or three windows.
 8. Right-click the folder `Folder & ü` → **MOCHI ▸ Add to archive...** → **Pass:** a **small** "Add to archive" form (archive name `Folder & ü.mochi`, Browse…, Format, Level, OK, Cancel); the full window does not open; nothing written until you press OK. Choose Format **ZIP** → the name ends in `.zip`; OK → one `.zip` next to the folder.
-9. With MOCHI open, double-click `Second é & copy.mochi` → **Pass:** the **same** window shows it; Task Manager lists **one** MOCHI. **Fail:** a second window.
+9. With MOCHI open on its start screen, double-click `Second é & copy.mochi` → **Pass:** **that** window shows it; Task Manager lists **one** MOCHI. **Fail:** a second window. (With an archive already open it gets its own window: W-09b.)
 10. Throughout: **Pass:** every entry used the right file despite the spaces, accents and `&`. **Fail:** "could not open", the wrong file, or a name cut at the `&`.
 
 ### W-07. Foreign formats (opt-in answered Yes in W-03)
@@ -192,7 +192,7 @@ Close MOCHI first each time. In the scratch folder:
 2. For `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`: **Open with → MOCHI**. **Pass:** the **Other archive formats (read-only)** section lists the entries with *"This is not a MOCHI archive. It is open read-only…"* and no MOCHI health words.
 3. `enc_names.7z` (`SECRET`), `comment-hpw-password.rar` (`password`) → **Pass:** a **Password** field; a wrong one gives *"That password did not open the archive. Try again."*; the right one lists the entries.
 4. `traversal.zip` → **Pass:** names like `../evil.txt`, `C:\win.txt` appear as plain text; nothing extracted.
-5. With MOCHI open, open another foreign file from Explorer → **Pass:** same window.
+5. With MOCHI open, open another foreign file from Explorer → **Pass:** its own window, still one MOCHI in Task Manager.
 
 ### W-08. Screen reader (NVDA) *(first start after install may take a minute)*
 

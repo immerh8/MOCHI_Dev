@@ -448,7 +448,7 @@ and Windows 11 client machines check by hand:
   once, and after signing out and in only the new `mochi-shellext-<version>.dll` remains in
   `%LOCALAPPDATA%\MOCHI`. Uninstall: both entries vanish (Explorer may need a restart) and
   no `mochi-shellext-*` file remains after a restart.
-- Double-click a `.mochi` file with MOCHI already running: no second window or process.
+- Double-click a `.mochi` file with MOCHI already running: no second process; an archive that is already open is not opened twice, another gets its own window (or an empty one).
 - Install interactively: the foreign-format question defaults to No; with No, a `.zip`'s
   "Open with" list does not offer MOCHI; with Yes it does, and ZIP still opens in the
   program it did before.
@@ -456,7 +456,7 @@ and Windows 11 client machines check by hand:
   "Open with" → MOCHI: each shows its entries in the foreign archive section (read-only,
   "foreign format" label, no MOCHI health wording); an encrypted 7z or RAR asks for its
   password in the window; a ZIP named like a hostile archive lists its names as text. Do
-  the same from a second launch while MOCHI is running (no second window).
+  the same from a second launch while MOCHI is running (no second process).
 - Help → User guide: the bundled guide opens in the default browser, with no network, and its banner says it is written for the command line.
 - Uninstall, then search the registry: no `Mochi*`, `MOCHI.Archive`, or `MOCHI.Foreign`
   key remains, and `.mochi` files show no program.
@@ -465,7 +465,7 @@ and Windows 11 client machines check by hand:
 On Ubuntu 22.04 and 24.04 desktops (GNOME Files): after install, double-clicking a
 `.mochi` file opens MOCHI and its icon type reads "MOCHI archive"; "Open with" on a
 `.zip`, `.7z`, `.rar`, and `.tar.gz` lists MOCHI but the default stays Archive Manager;
-with MOCHI running, opening a second `.mochi` goes to the same window; `apt remove`
+with MOCHI running, opening a second `.mochi` opens its own window of the same process; `apt remove`
 leaves no "MOCHI archive" type; Help → User guide opens the installed guide in the default browser.
 
 **Accessibility (D7).** Machines can check names, structure, tab order, and contrast
