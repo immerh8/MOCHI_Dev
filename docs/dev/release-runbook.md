@@ -282,7 +282,7 @@ CI covers both inside the app; this is what a person has to see.
 
 1. *More → Settings → General → Appearance*: **As the system** is chosen. Change Windows to dark (Settings → Personalization → Colors) with MOCHI open: **Pass:** MOCHI turns dark at once, in every open window, and all text stays readable. Choose **Light**, then **Dark**: **Pass:** each applies at once and is still set after restarting MOCHI. Put it back to **As the system**.
 2. In an archive with a text file, a picture and a `.md` file, double-click each one. **Pass:** a preview opens inside MOCHI, no other program starts, and nothing is written next to the archive. Enter and right-click → **Preview** do the same.
-3. In the `.md` preview switch between **Rendered** and **Code**. **Pass:** both show the file; clicking a link opens nothing, and a picture is only its description.
+3. In the `.md` preview switch between **Preview** and **Code**. **Pass:** both show the file; clicking a link opens nothing, and a picture is only its description.
 
 ### W-09g. A slow drive, and side-by-side quick jobs (release 0.9.19)
 
