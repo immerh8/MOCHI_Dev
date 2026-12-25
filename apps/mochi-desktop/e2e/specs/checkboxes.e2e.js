@@ -3,8 +3,8 @@
 import { $, $$, expect } from "@wdio/globals";
 import { closeTool, openTool } from "./_ui.js";
 
-const selected = () =>
-  browser.execute(() => document.querySelectorAll('[data-testid="entry"][aria-pressed="true"]').length);
+const count = (selector) => browser.execute((s) => document.querySelectorAll(s).length, selector);
+const selected = () => count('[data-testid="entry"][aria-pressed="true"]');
 const waitSelected = (n) =>
   browser.waitUntil(async () => (await selected()) === n, { timeoutMsg: `not ${n} entries selected` });
 
@@ -22,13 +22,18 @@ describe("item check boxes", () => {
 
   it("are off until turned on, then tick entries one by one or all at once", async () => {
     await $('[data-testid="open-archive"]').click();
-    await $('[data-testid="entry"]').waitForExist({ timeout: 60_000 });
-    await expect($(".row-check")).not.toBeExisting();
+    await browser.waitUntil(async () => (await count('[data-testid="entry"]')) > 1, {
+      timeout: 60_000,
+      timeoutMsg: "the archive's entries did not appear",
+    });
+    expect(await count(".row-check")).toBe(0);
 
     await setCheckboxes(true);
+    const total = await count('[data-testid="entry"]');
+    await browser.waitUntil(async () => (await count(".row-check")) === total, {
+      timeoutMsg: "not every entry got a check box",
+    });
     const boxes = await $$(".row-check");
-    const total = await boxes.length;
-    expect(total).toBeGreaterThan(1);
     await boxes[0].click();
     await waitSelected(1);
     await boxes[1].click();
