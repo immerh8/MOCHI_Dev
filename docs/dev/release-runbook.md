@@ -161,18 +161,18 @@ updater (section 4, X-1 to X-7) from PREVIOUS to CANDIDATE; W-10 last.
 
 | Selected | The MOCHI submenu |
 |---|---|
-| a file | **Add to archive...**, **Add to "<Name>.mochi"** (the file's name without extension; for several items their folder's name) |
-| a folder, or folders among files | the same two, then **Find in MOCHI archives** |
+| a file | **Add to archive...**, then **Add to "<Name>.zip"**, **".mochi"**, **".tar.gz"**, **".tar.zst"** (the file's name without extension; for several items their folder's name). Not shown: the one that is the selected file's own name |
+| a folder, or folders among files | the same, then **Find in MOCHI archives** |
 | the empty space of an open folder | **Find in MOCHI archives** alone |
-| one archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst, gz) | **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, then the two Add entries |
-| several archives | **Extract each archive to separate folder**, **Extract Here**, then the two Add entries |
+| one archive (`.mochi`, ZIP, 7z, RAR, tar, tar.gz, tar.zst, gz) | **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, then the Add entries |
+| several archives | **Extract each archive to separate folder**, **Extract Here**, then the Add entries |
 
 Under **Show more options** a `.mochi` file also shows **Open with MOCHI** and **Extract to a new folder** beside the MOCHI entry. **Find in MOCHI archives** opens the Find window already scanning those folders (files in the selection are ignored). Also check: the icon is small and crisp with a transparent background, also on a high-DPI display and in dark mode; the Thai and Chinese labels under those display languages; Find on a folder on a network share, and on one whose path is longer than 260 characters (no entry on its empty space). Do the Windows 11 client check in `docs/dev/packaging.md` (Release checklist, Shell integration) too: the labels, and an update while Explorer runs (locked DLL). The guest checks `A-ASSOC-VERBS`, `B-ASSOC-VERBS` and `B-VERB-ADD-*` (`ci/g6-windows/guest/payload/user.ps1`) read this layout.
 
 Close MOCHI first each time. In the scratch folder:
 
 1. Right-click `Ärchive & ço.mochi` → **Show more options** (or Shift+F10).
-- **Pass:** the classic menu has one entry **MOCHI** with a **▸**; hovering lists **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, **Add to archive...**, **Add to "<Name>.mochi"** in that order; **Open with MOCHI** and **Extract to a new folder** stand beside it, and there is no second "Extract here". Then right-click it without **Show more options**: **Pass:** the Windows 11 short menu has the same **MOCHI** entry and submenu, each entry with the icon.
+- **Pass:** the classic menu has one entry **MOCHI** with a **▸**; hovering lists **Open with MOCHI**, **Extract Files...**, **Extract to "<name>\"**, **Extract Here**, **Add to archive...**, **Add to "<Name>.zip"**, **".tar.gz"**, **".tar.zst"** in that order (no ".mochi": it is the file's own name); **Open with MOCHI** and **Extract to a new folder** stand beside it, and there is no second "Extract here". Then right-click it without **Show more options**: **Pass:** the Windows 11 short menu has the same **MOCHI** entry and submenu, each entry with the icon.
 2. **MOCHI ▸ Open with MOCHI** → **Pass:** the full window shows the archive (snapshots, folder contents); nothing written next to it.
 3. **MOCHI ▸ Extract here** → **Pass:** only a **small** window (not the full program) with a progress bar and then "Extracted … into …", with **Show in folder** and **Close**; the files are in a new folder named for the archive (its top level has several; an archive with one file or folder puts that next to itself, with no folder around it); no existing file changed. **Fail:** files loose next to the archive, the full window opens, or the small window never ends.
    - *(Owner request 2026-12-23.)* **MOCHI ▸ Extract Files...** → **Pass:** a **small** Extract window with MOCHI's own title bar; the folder is the one the archive is in; nothing is written until **Extract**. Untick the new folder and extract again: it asks about the files already there in the same small window. **Fail:** the full window opens, or the folder is another one.

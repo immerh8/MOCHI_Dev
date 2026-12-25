@@ -142,7 +142,7 @@ remembers the folder; no path crosses) and `allow-quick-close`. Nothing is added
 | What | Where | Removed by uninstall |
 |---|---|---|
 | `.mochi` association (ProgID `MOCHI.Archive`) | Tauri's `fileAssociations`; the hooks also remove the `.mochi` key and `MOCHI.Archive_backup` value that Tauri's own removal leaves | yes |
-| Explorer menu on every file and folder (one "MOCHI" entry with the MOCHI icon and a submenu, as WinRAR's, since 0.9.27; the DLL draws the exe's small icon into a 32-bit bitmap; on Windows 11 with the packaged menu registered, i.e. `HKCR\PackagedCom\ClassIndex\{6F2C0776-FED0-45D0-8A0A-540E883BA59C}` exists, the classic handler adds nothing, because "Show more options" lists the packaged entry itself; the static `.mochi` verbs carry an `Icon` value naming the exe): "Add to archive..." and Add to "<Name>.mochi" (a label that changes with the selection) | The shell extension `crates/mochi-shellext` (classic `IContextMenu`, in-process COM DLL), installed as `mochi-shellext-<version>.dll` next to the app; `Software\Classes\CLSID\{508772cd-d924-4b90-8b87-37fd5d593932}\InprocServer32` (default = the DLL, `ThreadingModel` = `Apartment`) and `Software\Classes\*\shellex\ContextMenuHandlers\MOCHI`, `...\Directory\shellex\ContextMenuHandlers\MOCHI` | yes |
+| Explorer menu on every file and folder (one "MOCHI" entry with the MOCHI icon and a submenu, as WinRAR's, since 0.9.27; the DLL draws the exe's small icon into a 32-bit bitmap; on Windows 11 with the packaged menu registered, i.e. `HKCR\PackagedCom\ClassIndex\{6F2C0776-FED0-45D0-8A0A-540E883BA59C}` exists, the classic handler adds nothing, because "Show more options" lists the packaged entry itself; the static `.mochi` verbs carry an `Icon` value naming the exe): "Add to archive..." and Add to "<Name>.zip", ".mochi", ".tar.gz", ".tar.zst" (labels that change with the selection) | The shell extension `crates/mochi-shellext` (classic `IContextMenu`, in-process COM DLL), installed as `mochi-shellext-<version>.dll` next to the app; `Software\Classes\CLSID\{508772cd-d924-4b90-8b87-37fd5d593932}\InprocServer32` (default = the DLL, `ThreadingModel` = `Apartment`) and `Software\Classes\*\shellex\ContextMenuHandlers\MOCHI`, `...\Directory\shellex\ContextMenuHandlers\MOCHI` | yes |
 | Flat static verbs on `.mochi` files: Open with MOCHI, Extract to a new folder | `Software\Classes\SystemFileAssociations\.mochi\shell\MochiOpen`, `MochiExtractToFolder` | yes |
 | The flat "Extract here" on `.mochi` files (`MochiExtractHere`, to 0.9.28; the submenu's "Extract Here" replaces it, owner decision 2026-12-21) | removed by install (an update) and uninstall | n/a |
 | The cascade "MOCHI" submenu (`MochiMenu`, 0.9.x) and the flat verbs of 0.1.0 (`MochiAdd`) | removed by install (an update) and uninstall | n/a |
@@ -162,6 +162,13 @@ and no Extract entry in the Windows 11 menu). No registry key and no package
 class is added: they are entries of the existing handler. The flat "Extract here" on `.mochi` files is gone (it was listed twice);
 "Open with MOCHI" and "Extract to a new folder" stay.
 
+**The format entries (owner request 2026-12-24, 1.1.0).** Add to "<Name>.<ext>" is four entries,
+`plan::NowFormat::ALL`: `.zip` (first; `--add-now-zip`), `.mochi` (`--add-now`), `.tar.gz`
+(`--add-now-tar-gz`) and `.tar.zst` (`--add-now-tar-zst`). Everything below about the name holds for
+each; an entry that would name a selected item is hidden (`plan::offers_now`). The "Add to archive..."
+form starts with ZIP. `--add-now` stays `.mochi` because an Explorer that has not restarted since an
+update still runs the older DLL. No registry key and no package class is added.
+
 **The two Add entries (owner decision 2026-10-20, amending the cascade of 2026-10-16).**
 No "MOCHI" submenu: "Add to archive..." runs `mochi-desktop --add -- PATH...` (the compact
 "Add to archive" form) and Add to "<Name>.mochi" runs
@@ -178,7 +185,7 @@ needs GDI code for little gain). Selections whose command line could not fit in 
 more options" (Shift+F10); the top-level menu is the package below.
 
 **The Windows 11 menu (owner decision 2026-12-17, O10 amendment).** The same entries ("Add
-to archive...", Add to "<Name>.mochi", and Find when a folder is selected; Find alone on a
+to archive...", Add to "<Name>.<ext>" per format, and Find when a folder is selected; Find alone on a
 folder's background) also appear in the Windows 11 menu, under one top-level entry,
 **MOCHI**, with the app's icon, as WinRAR's (owner request 2026-12-17: Windows 11 groups
 several entries of one package under its name anyway, but draws that group without an
@@ -422,19 +429,18 @@ and Windows 11 client machines check by hand:
 - Windows 11 client, the **short menu** (owner decision 2026-12-17): right-click a file, a
   folder, a mix, and the empty space of a folder. **Pass:** one entry, **MOCHI**, with the
   MOCHI icon, in the short menu (no "Show more options" needed), next to entries such as
-  WinRAR's; its submenu holds the same entries as below, each with the icon: two for files,
-  three when a folder is selected (Find last), Find alone on the background; `&` in a name is
+  WinRAR's; its submenu holds the same entries as below, each with the icon: five for files ("Add to archive...",
+  then Add to .zip, .mochi, .tar.gz, .tar.zst), six when a folder is selected (Find last), Find alone on the background; `&` in a name is
   shown as one `&`. Each entry does what its classic twin does. After an update while
   Explorer runs, the entries still work (the package now names the new DLL). After uninstall
   the entries are gone and `certlm.msc` shows no "MOCHI Project" under Trusted People. The
   first install shows one administrator prompt (Windows PowerShell); declining it installs
   MOCHI with the classic menu only.
-- Windows 11 client, **Show more options** (Shift+F10): right-click one file `Note é & more.txt`: exactly two MOCHI entries, flat, no
-  "MOCHI" submenu: "Add to archive..." and `Add to "Note é && more.mochi"` shown as
-  `Note é & more.mochi`. Right-click a folder `Folder & ü`: the label names the folder. Select
+- Windows 11 client, **Show more options** (Shift+F10): right-click one file `Note é & more.txt`: the MOCHI submenu
+  holds "Add to archive..." and Add to `Note é & more.zip`, `.mochi`, `.tar.gz` and `.tar.zst`, with one `&` each. Right-click a folder `Folder & ü`: the label names the folder. Select
   three files in `trip`: the label names `trip`. "Add to archive..." opens the small "Add to archive"
-  form (name, format, level) with the selection, and the main window stays closed; the other makes **one** archive next to it in the small window (a
-  second time: `... (2).mochi`, the first untouched). **Fail:** a cascade, a third entry, three
+  form (name, format, level) with ZIP chosen, and the main window stays closed; each of the others makes **one** archive of its format next to it in the small window (a
+  second time: `... (2)`, the first untouched). **Fail:** another format than the label says, three
   windows or archives for three files, or a label that differs from the archive's name.
 - Right-click a `.zip`, `.rar`, `.7z`, `.tar.gz` and `.mochi`, one at a time, in the Windows 11
   menu and under "Show more options": MOCHI starts with "Open with MOCHI", "Extract Files...",
@@ -442,7 +448,7 @@ and Windows 11 client machines check by hand:
   "Extract Files..." opens a small Extract window (not the full program) whose folder is the one
   the archive is in, and nothing is written until Extract; "Extract Here" extracts in the small window: one file or folder at the top level goes next to the archive, several go into a new folder named after it. Two archives selected: "Extract each archive to separate folder" and "Extract Here" only, one small window each. A `.txt`,
   a `.docx`, or an archive together with a `.txt`: none of them.
-- Right-click a `.mochi` file: the four archive and the two Add entries plus the flat "Open with MOCHI",
+- Right-click a `.mochi` file: the four archive entries, "Add to archive..." and the Add entries except the one for its own name, plus the flat "Open with MOCHI",
   and "Extract to a new folder", with no flat "Extract here", also after an update (see `docs/dev/release-runbook.md` W-06).
 - Update with Explorer running (install one version over an older one, then over the same version
   again): the installer finishes without a "file in use" prompt, the menu still works at
