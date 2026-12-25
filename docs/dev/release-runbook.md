@@ -84,17 +84,17 @@ never offered a lower version). The owner decided on 2026-12-24 to go from 0.9.3
 
 | Name below | What it is | Now |
 |---|---|---|
-| **PREVIOUS** | the newest release already published | 0.9.31 |
-| **CANDIDATE** | the release being tested: a draft until step X-1 | 1.0.0 |
+| **PREVIOUS** | the newest release already published | 1.0.0 |
+| **CANDIDATE** | the release being tested: a draft until step X-1 | 1.1.0 |
 
 **Test the draft first, publish second.** Install CANDIDATE from its draft and do W-01 to W-09h and W-11 on
 it while nobody else can see it. Only when all of that passes, install PREVIOUS, publish CANDIDATE
 and do the updater steps (section 4), which work only with a published release.
 
-> **Cautions.** (1) Publishing CANDIDATE is the real 1.0.0 release: every installed MOCHI that
+> **Cautions.** (1) Publishing CANDIDATE is a real release: every installed MOCHI that
 > checks for updates is offered it. (2) A step that fails **before** publishing costs no version:
 > fix it, delete the draft, build it again and redo the steps the fix touches. (3) Never reuse a
-> version that was **published**: if an updater step fails, the fix is 1.0.1.
+> version that was **published**: if an updater step fails, the fix gets the next version.
 
 ### 2.1 One-time setup (GitHub web interface)
 
