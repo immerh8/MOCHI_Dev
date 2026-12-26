@@ -84,8 +84,8 @@ never offered a lower version). The owner decided on 2026-12-24 to go from 0.9.3
 
 | Name below | What it is | Now |
 |---|---|---|
-| **PREVIOUS** | the newest release already published | 1.0.0 |
-| **CANDIDATE** | the release being tested: a draft until step X-1 | 1.1.0 |
+| **PREVIOUS** | the newest release already published | 1.1.0 |
+| **CANDIDATE** | the release being tested: a draft until step X-1 | 1.1.1 |
 
 **Test the draft first, publish second.** Install CANDIDATE from its draft and do W-01 to W-09h and W-11 on
 it while nobody else can see it. Only when all of that passes, install PREVIOUS, publish CANDIDATE
