@@ -24,3 +24,8 @@ export function setUpdateSettings(checkOnStart: boolean): Promise<UpdateSettings
 export function checkForUpdate(automatic: boolean): Promise<UpdateCheckView> {
   return invoke<UpdateCheckView>("check_for_update", { automatic });
 }
+
+/** Restart MOCHI after an update was installed; Rust refuses it at any other time. */
+export function restartAfterUpdate(): Promise<void> {
+  return invoke("restart_after_update");
+}

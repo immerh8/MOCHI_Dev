@@ -66,6 +66,7 @@ fn main() {
         "get_update_settings",
         "set_update_settings",
         "check_for_update",
+        "restart_after_update",
         "get_crash_settings",
         "set_crash_settings",
         "get_speed_settings",

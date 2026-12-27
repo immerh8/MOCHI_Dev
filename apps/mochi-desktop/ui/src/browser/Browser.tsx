@@ -79,7 +79,6 @@ import { useToolbarLabels } from "../shell/useToolbarLabels";
 import type { ForeignHandoff, Shell, SlotName } from "../shell/Shell";
 import { ToolSheet } from "../shell/ToolSheet";
 import type { ToolId } from "../shell/ToolSheet";
-import type { SettingsTab } from "../settings/Settings";
 
 /** Row height of the file list, in pixels. */
 export const ROW_HEIGHT = 26;
@@ -675,12 +674,6 @@ export function Browser({
     setMoreOpen(false);
     setTool(id);
   };
-  // Settings opened on one section, from outside it (the update alert).
-  const [settingsRequest, setSettingsRequest] = useState<Shell["settingsRequest"]>(null);
-  const openSettings = (tab: SettingsTab) => {
-    setSettingsRequest((prev) => ({ token: (prev?.token ?? 0) + 1, tab }));
-    showTool("settings");
-  };
   const doTest = () => {
     showTool("check");
     setTestRequest((n) => n + 1);
@@ -830,8 +823,6 @@ export function Browser({
     query,
     clearQuery,
     foreignHandoff,
-    openSettings,
-    settingsRequest,
   };
 
   // Drag entries out of the list into a folder on the computer.

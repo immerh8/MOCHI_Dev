@@ -1278,6 +1278,19 @@ pub async fn set_update_settings(
     blocking(move || updates.set_check_on_start(check_on_start)).await
 }
 
+/// T13: restart MOCHI so that the update it just installed is the one
+/// running. Refused unless an `install_update` job finished in this run, so
+/// the window cannot end the app this way at any other time. The restart is
+/// Tauri's own: the app exits as for a close and starts its binary again.
+#[tauri::command]
+pub fn restart_after_update<R: Runtime>(
+    app: AppHandle<R>,
+    updates: State<'_, Arc<Updates>>,
+) -> Result<(), IpcError> {
+    updates.may_restart()?;
+    app.restart()
+}
+
 /// T13: ask the update server whether a newer version exists. The request is
 /// made here, in Rust, to the endpoint fixed in `tauri.conf.json`.
 /// `automatic` marks the check made when the app starts: Rust makes no

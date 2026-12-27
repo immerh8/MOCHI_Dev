@@ -557,14 +557,13 @@ test("the opted-in start-up check that finds a newer version alerts once, over t
   expect(alert).toBeVisible();
   expect(alert.closest(".statusbar")).toBeNull();
   expect(screen.getByTestId("tool-sheet")).not.toBeVisible();
-  await waitFor(() => expect(document.activeElement).toBe(within(alert).getByTestId("update-alert-view")));
-  // "View update" opens Settings on Updates, where the offer waits for a decision.
-  await user.click(within(alert).getByTestId("update-alert-view"));
+  // This build is not from a package (manual): the alert names the page and offers Close.
+  expect(within(alert).getByTestId("update-alert-page")).toHaveTextContent("releases/latest");
+  await waitFor(() => expect(document.activeElement).toBe(within(alert).getByTestId("update-alert-later")));
+  // Close closes it; the offer is still in Settings.
+  await user.click(within(alert).getByTestId("update-alert-later"));
   expect(screen.queryByTestId("update-alert")).toBeNull();
-  expect(screen.getByTestId("tool-sheet")).toBeVisible();
-  expect(screen.getByTestId("settings-panel-updates")).toBeVisible();
-  expect(screen.getByTestId("settings-panel-general")).not.toBeVisible();
-  expect(screen.getByTestId("update-dialog")).toBeVisible();
+  expect(screen.getByTestId("update-status")).toHaveAttribute("data-state", "available");
   unmount();
   // The next start finds the same version: no second alert, the offer is still in Settings.
   clearMocks();
