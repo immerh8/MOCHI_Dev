@@ -35,6 +35,13 @@ export function getMotion(): MotionChoice {
   return current;
 }
 
+/** Whether to animate now: what styles.css decides for its own animations, for a script's. */
+export function motionAllowed(): boolean {
+  if (current !== "system") return current === "on";
+  const query = window.matchMedia as typeof window.matchMedia | undefined;
+  return !query?.("(prefers-reduced-motion: reduce)").matches;
+}
+
 /** Change the choice. `persist` is false when following another window's change. */
 export function setMotion(next: MotionChoice, persist = true): void {
   if (persist) {

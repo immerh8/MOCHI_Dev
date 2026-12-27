@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { CloseIcon } from "../icons";
 import { t } from "../i18n";
+import { smoothSize } from "./smoothSize";
 
 /**
  * Move focus into a panel the user just opened and give it back when the panel
@@ -71,7 +72,7 @@ export function Panel({ heading, label, testId, fallbackId, className, onClose, 
     return () => document.removeEventListener("keydown", onKey);
   }, [closable]);
   return (
-    <div className="dialog-layer">
+    <div className="dialog-layer" ref={smoothSize}>
       <div
         className={className ? `panel dialog ${className}` : "panel dialog"}
         role="group"

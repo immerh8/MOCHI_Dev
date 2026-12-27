@@ -3911,6 +3911,18 @@ button.recent-item {
 .tool-pane .dialog-layer > .dialog {
   animation: none;
 }
+/* A step that takes the place of another (a form, its progress, its result) fades in while
+   the window eases to its new size (a11y/smoothSize.ts). Never from nothing: no blink. */
+@keyframes mochi-step {
+  from {
+    opacity: 0.15;
+  }
+}
+.dialog-layer > .dialog > :not(.dialog-head),
+.tool-pane,
+.quick > :not(h1) {
+  animation: mochi-step calc(var(--dur-3) + 20ms) var(--ease-1);
+}
 .menu,
 .popover {
   transform-origin: top right;

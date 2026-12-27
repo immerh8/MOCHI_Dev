@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
+import { smoothSize } from "../a11y/smoothSize";
 import { formatSize } from "../browser/format";
 import { cancelJob, isIpcError, startJob } from "../ipc/jobs";
 import type { JobEvent } from "../ipc/jobs";
@@ -97,7 +98,7 @@ function UpdateAlert({
     next.focus();
   };
   const alert = (
-    <div className="dialog-layer" data-testid="update-alert-layer">
+    <div className="dialog-layer" ref={smoothSize} data-testid="update-alert-layer">
       <div
         onKeyDown={trap}
         className="panel dialog update-alert"

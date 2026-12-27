@@ -8,6 +8,7 @@
 // mounts twice in development) still hears the whole job.
 import { Channel, invoke } from "@tauri-apps/api/core";
 
+import { motionAllowed } from "../settings/motionChoice";
 import { destinationDialog, extractFolderDialog, moveFolderDialog } from "./dialogs";
 
 import type { ArchiveFormat } from "./generated/ArchiveFormat";
@@ -47,7 +48,7 @@ export function subscribeQuick(onEvent: (event: QuickEvent) => void): () => void
       remember(event);
       for (const l of [...listeners]) l(event);
     };
-    invoke<null>("watch_quick", { onEvent: channel }).catch(() => {
+    invoke<null>("watch_quick", { onEvent: channel, glide: motionAllowed() }).catch(() => {
       registered = false;
     });
   }

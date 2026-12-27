@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
+import { smoothSize } from "../a11y/smoothSize";
 import { CloseIcon } from "../icons";
 import { t } from "../i18n";
 
@@ -73,7 +74,7 @@ export function ToolSheet({
   }, [tool, returnFocus]);
 
   return (
-    <div className="dialog-layer" hidden={tool === null} data-testid="tool-sheet">
+    <div className="dialog-layer" ref={smoothSize} hidden={tool === null} data-testid="tool-sheet">
       <div className="dialog tool-sheet" role="group" aria-label={tool === null ? undefined : TITLES[tool]()}>
         <div className="dialog-close">
           <button
