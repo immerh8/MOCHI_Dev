@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { formatSize } from "../browser/format";
 import { cancelJob, isIpcError, startJob } from "../ipc/jobs";
 import type { JobEvent } from "../ipc/jobs";
-import { checkForUpdate, getUpdateSettings, setUpdateSettings } from "../ipc/update";
+import { checkForUpdate, getUpdateSettings, restartAfterUpdate, setUpdateSettings } from "../ipc/update";
 import type { UpdateOffer, UpdateSettingsView } from "../ipc/update";
 import { t } from "../i18n";
 import { useShell } from "../shell/Shell";
@@ -48,57 +48,220 @@ export function claimAlert(version: string): boolean {
   return true;
 }
 
+type View =
+  | { state: "idle" }
+  | { state: "checking" }
+  | { state: "up_to_date"; current: string }
+  | { state: "available"; offer: UpdateOffer }
+  | { state: "installing"; jobId: number | null; done: number; total: number | null; cancelRequested: boolean; offer: UpdateOffer }
+  | { state: "installed"; version: string; restartError: string | null }
+  | { state: "cancelled" }
+  /** `offer`: an install that failed, so "Try again" can start it again. */
+  | { state: "failed"; text: string; offer?: UpdateOffer };
+
+/** What the window can do with the offer; the same handlers drive Settings and the alert. */
+interface Actions {
+  install: (offer: UpdateOffer) => void;
+  cancel: () => void;
+  restart: () => void;
+}
+
+function progressText(done: number, total: number | null): string {
+  return total === null
+    ? t("update.installingBytes", { size: formatSize(String(done)) })
+    : t("update.installingOf", { size: formatSize(String(done)), total: formatSize(String(total)) });
+}
+
+function Progress({ done, total }: { done: number; total: number | null }) {
+  const textId = useId();
+  return (
+    <div className="progress">
+      <progress data-testid="update-progress" value={done} max={total ?? undefined} aria-labelledby={textId} />
+      <span id={textId} data-testid="update-progress-text">
+        {progressText(done, total)}
+      </span>
+    </div>
+  );
+}
+
+/** Release notes are remote text: a text node inside <pre>, never markup. */
+function Notes({ offer, labelId }: { offer: UpdateOffer; labelId: string }) {
+  return (
+    <>
+      <pre aria-labelledby={labelId} data-testid="update-notes" className="update-notes">
+        {offer.notes ?? t("update.notesNone")}
+      </pre>
+      {offer.notes_truncated && <p>{t("update.notesCut")}</p>}
+    </>
+  );
+}
+
 /**
  * The start-up alert: a modal over the window (portalled out of the hidden
- * Settings pane), focus on "View update", Tab kept between its two buttons,
- * Escape for "Not now".
+ * Settings pane) that carries the whole update, so nobody has to go looking
+ * in Settings: what is new, Install now, the download's progress, Restart now
+ * once it is installed, and Try again if it failed. Focus goes to its first
+ * button at each step, Tab stays inside, and Escape closes it except while
+ * downloading (the download keeps going in Settings if it is closed another way).
  */
 function UpdateAlert({
-  offer,
+  view,
   inWindow,
-  onView,
-  onLater,
+  actions,
+  onClose,
 }: {
-  offer: UpdateOffer;
+  view: View;
   inWindow: boolean;
-  onView: () => void;
-  onLater: () => void;
+  actions: Actions;
+  onClose: () => void;
 }) {
   const headingId = useId();
   const textId = useId();
-  const viewRef = useRef<HTMLButtonElement>(null);
-  const laterRef = useRef(onLater);
+  const notesId = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  const downloading = view.state === "installing";
   useEffect(() => {
-    laterRef.current = onLater;
+    closeRef.current = onClose;
   });
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    viewRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        laterRef.current();
-      }
-    };
-    document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("keydown", onKey);
       if (opener !== null && opener !== document.body && opener.isConnected) opener.focus();
     };
   }, []);
-  // Modal: Tab and Shift+Tab go round the alert's own buttons.
+  // Each step's first button takes focus (Install now, Cancel download, Restart now, Try again).
+  useEffect(() => {
+    boxRef.current?.querySelector<HTMLButtonElement>(".actions button:not(:disabled)")?.focus();
+  }, [view.state]);
+  useEffect(() => {
+    if (downloading) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        e.preventDefault();
+        closeRef.current();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [downloading]);
+  // Modal: Tab and Shift+Tab go round the alert's own controls.
   const trap = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab") return;
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = buttons[(i + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length];
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), summary"));
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const next = items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length];
     if (next === undefined) return;
     e.preventDefault();
     next.focus();
   };
+
+  let heading: string;
+  let content: ReactNode;
+  switch (view.state) {
+    case "available": {
+      const o = view.offer;
+      heading = t("update.alertHeading", { version: o.version });
+      content = (
+        <>
+          <p id={textId}>{t("update.alertText", { current: o.current_version })}</p>
+          <details className="update-whats-new" data-testid="update-alert-notes">
+            <summary id={notesId}>{t("update.whatsNew")}</summary>
+            <Notes offer={o} labelId={notesId} />
+          </details>
+          {o.install_mode === "manual" ? (
+            <>
+              <p>{t("update.manual")}</p>
+              <p data-testid="update-alert-page">{o.download_page}</p>
+              <div className="actions">
+                <button type="button" data-testid="update-alert-later" onClick={onClose}>
+                  {t("common.close")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {o.needs_admin_prompt && <p>{t("update.adminPrompt")}</p>}
+              <div className="actions">
+                <button type="button" className="primary" data-testid="update-alert-install" onClick={() => actions.install(o)}>
+                  {t("update.installNow")}
+                </button>
+                <button type="button" data-testid="update-alert-later" onClick={onClose}>
+                  {t("update.later")}
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      );
+      break;
+    }
+    case "installing":
+      heading = t("update.downloadingHeading", { version: view.offer.version });
+      content = (
+        <>
+          <Progress done={view.done} total={view.total} />
+          <p id={textId}>{t("update.closesApp")}</p>
+          <div className="actions">
+            <button
+              type="button"
+              data-testid="update-alert-cancel"
+              onClick={actions.cancel}
+              disabled={view.jobId === null || view.cancelRequested}
+            >
+              {t("update.cancel")}
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case "installed":
+      heading = t("update.installedHeading", { version: view.version });
+      content = (
+        <>
+          <p id={textId}>{t("update.installedText")}</p>
+          {view.restartError && <p role="alert">{view.restartError}</p>}
+          <div className="actions">
+            <button type="button" className="primary" data-testid="update-alert-restart" onClick={actions.restart}>
+              {t("update.restartNow")}
+            </button>
+            <button type="button" data-testid="update-alert-later" onClick={onClose}>
+              {t("update.restartLater")}
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case "failed": {
+      const retry = view.offer;
+      heading = t("update.failedHeading");
+      content = (
+        <>
+          <p id={textId} data-testid="update-alert-failed">
+            {view.text}
+          </p>
+          <div className="actions">
+            {retry && (
+              <button type="button" className="primary" data-testid="update-alert-retry" onClick={() => actions.install(retry)}>
+                {t("update.retry")}
+              </button>
+            )}
+            <button type="button" data-testid="update-alert-later" onClick={onClose}>
+              {t("common.close")}
+            </button>
+          </div>
+        </>
+      );
+      break;
+    }
+    default:
+      return null;
+  }
+
   const alert = (
     <div className="dialog-layer" data-testid="update-alert-layer">
       <div
+        ref={boxRef}
         onKeyDown={trap}
         className="panel dialog update-alert"
         role="alertdialog"
@@ -106,34 +269,17 @@ function UpdateAlert({
         aria-labelledby={headingId}
         aria-describedby={textId}
         data-testid="update-alert"
+        data-state={view.state}
       >
         <div className="dialog-head">
-          <h3 id={headingId}>{t("update.alertHeading", { version: offer.version })}</h3>
+          <h3 id={headingId}>{heading}</h3>
         </div>
-        <p id={textId}>{t("update.alertText", { current: offer.current_version })}</p>
-        <div className="actions">
-          <button type="button" className="primary" ref={viewRef} data-testid="update-alert-view" onClick={onView}>
-            {t("update.noticeView")}
-          </button>
-          <button type="button" data-testid="update-alert-later" onClick={onLater}>
-            {t("update.later")}
-          </button>
-        </div>
+        {content}
       </div>
     </div>
   );
   return inWindow ? createPortal(alert, document.body) : alert;
 }
-
-type View =
-  | { state: "idle" }
-  | { state: "checking" }
-  | { state: "up_to_date"; current: string }
-  | { state: "available"; offer: UpdateOffer }
-  | { state: "installing"; jobId: number | null; done: number; total: number | null; cancelRequested: boolean; offer: UpdateOffer }
-  | { state: "installed"; version: string }
-  | { state: "cancelled" }
-  | { state: "failed"; text: string };
 
 /**
  * Settings: "Check for updates". Nothing here talks to the network by itself:
@@ -142,12 +288,13 @@ type View =
  * and nothing is downloaded or installed until the user confirms the version
  * shown. Release notes are remote text: rendered as a text node, never HTML.
  *
- * When the start-up check finds a newer version, a small alert over the window
- * says so (Settings is closed then, so the offer would otherwise go unseen),
- * once for each version (owner request 2026-12-23): the version is remembered
- * in this computer's window storage when the alert is shown. "View update"
- * opens Settings on Updates, where the offer waits for the user's confirmation
- * as before; "Not now" closes it. The alert itself downloads nothing.
+ * When the start-up check finds a newer version, an alert over the window says
+ * so (Settings is closed then, so the offer would otherwise go unseen), once
+ * for each version (owner request 2026-12-23): the version is remembered in
+ * this computer's window storage when the alert is shown. The alert carries
+ * the whole update (owner request 2026-12-27, a smoother update): Install now,
+ * the progress, Restart now when it is installed, Try again if it failed. The
+ * same state drives Settings, so both always agree.
  */
 export function Updates() {
   const [settings, setSettings] = useState<UpdateSettingsView | null>(null);
@@ -155,8 +302,8 @@ export function Updates() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const askedRef = useRef(false);
-  // The start-up check found a version the user has not looked at yet.
-  const [notice, setNotice] = useState(false);
+  // The start-up alert is open; it follows the update until the user closes it.
+  const [alertOpen, setAlertOpen] = useState(false);
   const shell = useShell();
   const startupId = useId();
   const startupNoteId = useId();
@@ -178,7 +325,7 @@ export function Updates() {
           setView({ state: "available", offer: result.offer });
           // The start-up check announces each version once, ever; the explicit
           // button shows the offer here and needs no alert.
-          setNotice(automatic && claimAlert(result.offer.version));
+          setAlertOpen(automatic && claimAlert(result.offer.version));
           break;
         case "failed":
           setView({ state: "failed", text: failureText(result.kind, result.detail) });
@@ -235,9 +382,9 @@ export function Updates() {
           return { ...prev, done: event.completed, total: event.total };
         case "finished": {
           const o = event.outcome;
-          if (o.status === "completed") return { state: "installed", version: prev.offer.version };
+          if (o.status === "completed") return { state: "installed", version: prev.offer.version, restartError: null };
           if (o.status === "cancelled") return { state: "cancelled" };
-          return { state: "failed", text: t("update.installFailed", { message: o.message }) };
+          return { state: "failed", text: t("update.installFailed", { message: o.message }), offer: prev.offer };
         }
       }
     });
@@ -250,6 +397,7 @@ export function Updates() {
       setView({
         state: "failed",
         text: t("update.installFailed", { message: isIpcError(e) ? e.message : t("update.couldNotStart") }),
+        offer,
       });
     });
   };
@@ -262,17 +410,23 @@ export function Updates() {
     });
   };
 
-  const busy = view.state === "checking" || view.state === "installing";
-
-  const viewUpdate = () => {
-    setNotice(false);
-    shell?.openSettings("updates");
+  const restart = () => {
+    restartAfterUpdate().catch((e: unknown) => {
+      setView((prev) =>
+        prev.state === "installed"
+          ? { ...prev, restartError: t("update.restartFailed", { message: isIpcError(e) ? e.message : t("update.unknownError") }) }
+          : prev,
+      );
+    });
   };
+
+  const actions: Actions = { install, cancel, restart };
+  const busy = view.state === "checking" || view.state === "installing";
 
   return (
     <div role="group" aria-label={t("update.heading")} data-testid="updates">
-      {notice && view.state === "available" && (
-        <UpdateAlert offer={view.offer} inWindow={shell !== null} onView={viewUpdate} onLater={() => setNotice(false)} />
+      {alertOpen && (
+        <UpdateAlert view={view} inWindow={shell !== null} actions={actions} onClose={() => setAlertOpen(false)} />
       )}
       <SettingGroup>
         <SettingRow
@@ -308,21 +462,36 @@ export function Updates() {
         {view.state === "cancelled" && t("update.cancelled")}
         {view.state === "installed" && t("update.installedRestart", { version: view.version })}
       </p>
+      {view.state === "installed" && (
+        <>
+          {view.restartError && <p role="alert">{view.restartError}</p>}
+          <div className="actions">
+            <button type="button" data-testid="update-restart" onClick={restart}>
+              {t("update.restartNow")}
+            </button>
+          </div>
+        </>
+      )}
       {view.state === "failed" && (
-        <p role="alert" data-testid="update-failed">
-          {view.text}
-        </p>
+        <>
+          <p role="alert" data-testid="update-failed">
+            {view.text}
+          </p>
+          {view.offer && (
+            <div className="actions">
+              <button type="button" data-testid="update-retry" onClick={() => view.offer && install(view.offer)}>
+                {t("update.retry")}
+              </button>
+            </div>
+          )}
+        </>
       )}
       {(view.state === "available" || view.state === "installing") && (
         <div role="group" aria-label={t("update.dialogLabel")} data-testid="update-dialog">
           <h4>{t("update.available", { version: view.offer.version, current: view.offer.current_version })}</h4>
           {view.offer.date && <p>{view.offer.date}</p>}
           <h5 id={notesId}>{t("update.notesHeading")}</h5>
-          {/* Remote text: a text node inside <pre>, never markup. */}
-          <pre aria-labelledby={notesId} data-testid="update-notes" className="update-notes">
-            {view.offer.notes ?? t("update.notesNone")}
-          </pre>
-          {view.offer.notes_truncated && <p>{t("update.notesCut")}</p>}
+          <Notes offer={view.offer} labelId={notesId} />
           {view.offer.install_mode === "manual" ? (
             <>
               <p>{t("update.manual")}</p>
@@ -363,19 +532,7 @@ export function Updates() {
               </div>
             </>
           )}
-          {view.state === "installing" && (
-            <div className="progress">
-              <progress data-testid="update-progress" value={view.done} max={view.total ?? undefined} />
-              <span data-testid="update-progress-text">
-                {view.total === null
-                  ? t("update.installingBytes", { size: formatSize(String(view.done)) })
-                  : t("update.installingOf", {
-                      size: formatSize(String(view.done)),
-                      total: formatSize(String(view.total)),
-                    })}
-              </span>
-            </div>
-          )}
+          {view.state === "installing" && <Progress done={view.done} total={view.total} />}
         </div>
       )}
     </div>

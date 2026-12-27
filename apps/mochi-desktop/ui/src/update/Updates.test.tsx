@@ -1,6 +1,6 @@
 // Plan D7 / T13: the Settings control and the update dialog. Wording follows
 // spec §23.3; release notes are remote strings and must stay text.
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -35,7 +35,7 @@ const offer = (over: Partial<UpdateOffer> = {}): UpdateOffer => ({
   ...over,
 });
 
-function backend(opts: { settings?: UpdateSettingsView; check?: UpdateCheckView }) {
+function backend(opts: { settings?: UpdateSettingsView; check?: UpdateCheckView; restartFails?: boolean }) {
   const calls: { cmd: string; args: Record<string, unknown> }[] = [];
   let channel: Channel<JobEvent> | undefined;
   let index = 0;
@@ -56,6 +56,9 @@ function backend(opts: { settings?: UpdateSettingsView; check?: UpdateCheckView 
         return 7;
       case "cancel_job":
         return true;
+      case "restart_after_update":
+        if (opts.restartFails) throw { code: "INVALID_ARGUMENT", message: "no update was installed" };
+        return null;
     }
     throw new Error(`unexpected command ${cmd}`);
   });
@@ -152,8 +155,11 @@ describe("the update dialog", () => {
       outcome: { status: "completed", summary: "update to version 0.2.0 installed" },
     });
     expect(screen.getByTestId("update-status")).toHaveTextContent(
-      "Version 0.2.0 was installed. Close MOCHI and open it again to use it.",
+      "Version 0.2.0 was installed. Restart MOCHI to use it.",
     );
+    // Restart now asks Rust, which allows it only after this install.
+    await userEvent.click(screen.getByTestId("update-restart"));
+    expect(b.calls.some((c) => c.cmd === "restart_after_update")).toBe(true);
   });
 
   test("a download can be cancelled", async () => {
@@ -271,20 +277,94 @@ describe("the start-up update alert", () => {
     expect(await screen.findByRole("alertdialog")).toHaveTextContent(t("update.alertHeading", { version: "0.3.0" }));
   });
 
-  test("focus starts on View update, Tab stays inside the alert, and Escape closes it", async () => {
+  test("focus starts on Install now, Tab stays inside the alert, and Escape closes it", async () => {
     startup();
     render(<Updates />);
     await screen.findByTestId("update-alert");
-    const view = screen.getByTestId("update-alert-view");
+    const install = screen.getByTestId("update-alert-install");
     const later = screen.getByTestId("update-alert-later");
-    await waitFor(() => expect(document.activeElement).toBe(view));
+    const notes = screen.getByText(t("update.whatsNew"));
+    await waitFor(() => expect(document.activeElement).toBe(install));
     await userEvent.tab();
     expect(document.activeElement).toBe(later);
     await userEvent.tab();
-    expect(document.activeElement).toBe(view);
+    expect(document.activeElement).toBe(notes);
+    await userEvent.tab();
+    expect(document.activeElement).toBe(install);
     await userEvent.tab({ shift: true });
-    expect(document.activeElement).toBe(later);
+    expect(document.activeElement).toBe(notes);
     await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("update-alert")).toBeNull();
+  });
+
+  test("the alert carries the whole update: notes, install, progress, then Restart now", async () => {
+    const b = startup();
+    render(<Updates />);
+    const alert = await screen.findByTestId("update-alert");
+    // What's new is folded away, and the notes are text.
+    expect(within(alert).getByTestId("update-alert-notes")).not.toHaveAttribute("open");
+    expect(within(alert).getByTestId("update-notes")).toHaveTextContent("- fixes");
+    await userEvent.click(within(alert).getByTestId("update-alert-install"));
+    expect(b.calls.find((c) => c.cmd === "start_job")?.args.request).toEqual({ kind: "install_update", version: "0.2.0" });
+    expect(screen.getByTestId("update-alert")).toHaveAttribute("data-state", "installing");
+    expect(screen.getByTestId("update-alert")).toHaveTextContent(t("update.downloadingHeading", { version: "0.2.0" }));
+    // No Escape while downloading: the alert stays with the progress.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("update-alert")).toBeInTheDocument();
+    b.emit({ event: "started", job_id: 7 });
+    b.emit({ event: "progress", job_id: 7, phase: "update_download", completed: 1024, total: 4096 });
+    expect(within(screen.getByTestId("update-alert")).getByTestId("update-progress-text")).toHaveTextContent(/1\.0 KiB.*of.*4\.0 KiB/);
+    b.emit({ event: "finished", job_id: 7, outcome: { status: "completed", summary: "update to version 0.2.0 installed" } });
+    const done = screen.getByTestId("update-alert");
+    expect(done).toHaveAttribute("data-state", "installed");
+    expect(done).toHaveTextContent(t("update.installedHeading", { version: "0.2.0" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(done).getByTestId("update-alert-restart")));
+    await userEvent.click(within(done).getByTestId("update-alert-restart"));
+    expect(b.calls.some((c) => c.cmd === "restart_after_update")).toBe(true);
+  });
+
+  test("a restart that fails says what to do instead", async () => {
+    const b = backend({ settings: settings({ check_on_start: true }), check: { result: "available", offer: offer() }, restartFails: true });
+    render(<Updates />);
+    await userEvent.click(await screen.findByTestId("update-alert-install"));
+    b.emit({ event: "started", job_id: 7 });
+    b.emit({ event: "finished", job_id: 7, outcome: { status: "completed", summary: "ok" } });
+    await userEvent.click(screen.getByTestId("update-alert-restart"));
+    expect(await within(screen.getByTestId("update-alert")).findByRole("alert")).toHaveTextContent(
+      "MOCHI could not restart itself. Close it and open it again.",
+    );
+  });
+
+  test("a failed install says so in the alert and Try again starts it once more", async () => {
+    const b = startup();
+    render(<Updates />);
+    await userEvent.click(await screen.findByTestId("update-alert-install"));
+    b.emit({ event: "started", job_id: 7 });
+    b.emit({
+      event: "finished",
+      job_id: 7,
+      outcome: { status: "failed", code: "IO_ERROR", message: "The update server could not be reached. Nothing was installed." },
+    });
+    const alert = screen.getByTestId("update-alert");
+    expect(alert).toHaveAttribute("data-state", "failed");
+    expect(within(alert).getByTestId("update-alert-failed")).toHaveTextContent("could not be reached");
+    // Settings offers the same retry.
+    expect(screen.getByTestId("update-retry")).toBeInTheDocument();
+    await userEvent.click(within(alert).getByTestId("update-alert-retry"));
+    expect(b.calls.filter((c) => c.cmd === "start_job")).toHaveLength(2);
+    expect(screen.getByTestId("update-alert")).toHaveAttribute("data-state", "installing");
+  });
+
+  test("a manual build's alert names the download page and offers only Close", async () => {
+    backend({
+      settings: settings({ check_on_start: true, install_mode: "manual" }),
+      check: { result: "available", offer: offer({ install_mode: "manual" }) },
+    });
+    render(<Updates />);
+    const alert = await screen.findByTestId("update-alert");
+    expect(within(alert).getByTestId("update-alert-page")).toHaveTextContent("https://github.com/Sepiolina/MOCHI/releases/latest");
+    expect(within(alert).queryByTestId("update-alert-install")).toBeNull();
+    await userEvent.click(within(alert).getByTestId("update-alert-later"));
     expect(screen.queryByTestId("update-alert")).toBeNull();
   });
 

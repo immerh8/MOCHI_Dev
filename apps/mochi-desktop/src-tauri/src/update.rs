@@ -217,6 +217,9 @@ struct State {
     check_on_start: bool,
     /// The version of the offer the user was last shown.
     offered: Option<String>,
+    /// The version an install job finished installing in this run: the one
+    /// thing that lets the window ask for a restart.
+    installed: Option<String>,
 }
 
 /// The update service: settings, the decision logic, and the one backend.
@@ -358,11 +361,28 @@ impl Updates {
         );
         match result {
             Ok(()) => {
-                self.lock().offered = None;
+                let mut state = self.lock();
+                state.offered = None;
+                state.installed = Some(version.to_owned());
                 Ok(format!("update to version {version} installed"))
             }
             Err(f) if f.cancelled => Err(MochiError::new(ErrorCode::Cancelled, "cancelled")),
             Err(f) => Err(MochiError::new(job_code(f.kind), failure_message(&f))),
+        }
+    }
+}
+
+impl Updates {
+    /// Refuse a restart unless an update was installed in this run, so that
+    /// the window cannot use "Restart MOCHI" to end the app at any other time.
+    pub fn may_restart(&self) -> CoreResult<()> {
+        if self.lock().installed.is_some() {
+            Ok(())
+        } else {
+            Err(MochiError::new(
+                ErrorCode::InvalidArgument,
+                "no update was installed, so there is nothing to restart for",
+            ))
         }
     }
 }
@@ -869,6 +889,35 @@ mod tests {
         assert_eq!(fake.installs.load(Ordering::SeqCst), 1);
         // The offer is spent.
         assert!(run(&u, "0.2.0", &token).is_err());
+    }
+
+    #[test]
+    fn a_restart_is_allowed_only_after_an_install_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut fake = Fake::new(Package::Deb, Ok(Some(candidate("0.2.0", None))));
+        fake.install_result = Err(Failure::new(UpdateFailureKind::Install, "pkexec said no"));
+        let (u, _) = service(fake, dir.path());
+        assert_eq!(
+            u.may_restart().unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+        u.check(false);
+        assert_eq!(
+            u.may_restart().unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+        // A failed install allows no restart, and the offer stays for a retry.
+        assert!(run(&u, "0.2.0", &CancellationToken::new()).is_err());
+        assert!(u.may_restart().is_err());
+        assert!(u.validate_install("0.2.0").is_ok());
+
+        let (u, _) = service(
+            Fake::new(Package::Deb, Ok(Some(candidate("0.2.0", None)))),
+            dir.path(),
+        );
+        u.check(false);
+        run(&u, "0.2.0", &CancellationToken::new()).unwrap();
+        assert!(u.may_restart().is_ok());
     }
 
     #[test]

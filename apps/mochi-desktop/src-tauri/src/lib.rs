@@ -244,6 +244,7 @@ pub fn run() -> Result<(), tauri::Error> {
             commands::get_update_settings,
             commands::set_update_settings,
             commands::check_for_update,
+            commands::restart_after_update,
             commands::get_crash_settings,
             commands::set_crash_settings,
             commands::get_speed_settings,

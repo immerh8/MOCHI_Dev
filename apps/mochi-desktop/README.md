@@ -299,17 +299,18 @@ xvfb-run -a pnpm test     # Linux (apt: webkit2gtk-driver xvfb); on Windows: pnp
 
 ### In-app updates
 
-`src/update.rs` drives `tauri-plugin-updater` from Rust. The webview is granted three of
-the app's own commands (`get_update_settings`, `set_update_settings`, `check_for_update`),
-starts the download as the `install_update` job, and gets **no** `updater:*` permission:
+`src/update.rs` drives `tauri-plugin-updater` from Rust. The webview is granted four of
+the app's own commands (`get_update_settings`, `set_update_settings`, `check_for_update`,
+`restart_after_update`), starts the download as the `install_update` job, and gets **no** `updater:*` permission:
 the request, the signature check, and the install all happen in Rust, so the CSP is
 unchanged. The start-up check is opt-in and off by default; Rust refuses an automatic check
 while it is off. When the start-up check finds a newer version, an alert over the window says so
-("MOCHI <version> is available") with *View update*, which opens Settings on Updates, and
-*Not now*. It appears once for each version: the announced version is kept in the window's
-localStorage (`mochi.updateAlerted`). The alert itself downloads nothing. Release notes are remote
-text and are shown as text only. The decision
-logic is behind the `Backend` trait and is tested without a network. Endpoint, public key,
+("MOCHI <version> is available") with *Install now* and *Not now*. It appears once for each version: the announced version is kept in the window's
+localStorage (`mochi.updateAlerted`). The alert carries the whole update: *What's new*, *Install
+now* (the same confirmed `install_update` job), the download's progress, *Restart now* once it
+is installed (`restart_after_update`, which Rust refuses unless an install finished in this run)
+and *Try again* if it failed. Nothing is downloaded until the user presses *Install now*.
+Release notes are remote text and are shown as text only. The decision logic is behind the `Backend` trait and is tested without a network. Endpoint, public key,
 the release workflow, and the owner's steps: `docs/dev/packaging.md`.
 
 ## Creating ZIP and tar archives, and the Add form (decision O31)
