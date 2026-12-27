@@ -622,6 +622,10 @@ eased animations, and buttons and rows ease their hover and press states. "As th
 default) follows the operating system's reduce-motion setting; "Off" turns every transition and
 animation off for a slower computer or by preference; "On" keeps them whatever the system says. The
 choice is kept in the webview's local storage like the language and applies at once in every window.
+A window that changes size eases to the new size instead of jumping (owner request 2026-12-27): a
+dialog in the page through `ui/src/a11y/smoothSize.ts` (one ref on every `.dialog-layer`), the
+compact window through `quick::glide_sizes`, and the step that takes the place of another fades in
+meanwhile. A size that follows the user's own dragging of a window edge is never eased.
 
 **Appearance** (Settings, General; owner request 2026-12-23): light, dark, or "As the system" (the
 default), which follows the operating system's setting, also when it changes while the app is open.

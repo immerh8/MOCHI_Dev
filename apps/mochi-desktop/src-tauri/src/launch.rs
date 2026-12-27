@@ -1468,7 +1468,7 @@ mod tests {
     }
 
     impl crate::quick::WindowHost for FakeHost {
-        fn show_quick(&self, _: &str, _: crate::quick::QuickSize) {}
+        fn show_quick(&self, _: &str, _: crate::quick::QuickSize, _: bool) {}
         fn close_quick(&self, _: &str) {}
         fn show_main(&self) {}
         fn open_folder(&self, _: &Path) -> std::io::Result<()> {

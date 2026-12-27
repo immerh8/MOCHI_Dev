@@ -88,6 +88,7 @@ use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
@@ -270,7 +271,8 @@ pub trait QuickSink: Send + Sync + 'static {
 /// a display. Called from worker threads only (never the event loop).
 pub trait WindowHost: Send + Sync + 'static {
     /// Show the compact window `label` (create it if it is not open) at `size`.
-    fn show_quick(&self, label: &str, size: QuickSize);
+    /// `glide`: an open window eases to that size instead of jumping.
+    fn show_quick(&self, label: &str, size: QuickSize, glide: bool);
     /// Close the compact window `label`.
     fn close_quick(&self, label: &str);
     /// Show the main window (create it if it is not open): the launch needs
@@ -294,6 +296,32 @@ pub trait WindowHost: Send + Sync + 'static {
     }
     /// Set the title of the window `label` (plain text).
     fn set_title(&self, _label: &str, _title: &str) {}
+}
+
+/// How long the compact window takes to ease to a new size.
+pub const GLIDE: std::time::Duration = std::time::Duration::from_millis(260);
+/// The steps of that glide: about one for each frame of a 60 Hz screen.
+const GLIDE_STEPS: u32 = 16;
+
+/// The sizes a window goes through from `from` to `to` (logical pixels), slow
+/// at both ends. The last is `to` itself; empty when there is no way to go.
+pub fn glide_sizes(from: (f64, f64), to: (f64, f64)) -> Vec<(f64, f64)> {
+    if (from.0 - to.0).abs() < 1.0 && (from.1 - to.1).abs() < 1.0 {
+        return Vec::new();
+    }
+    (1..=GLIDE_STEPS)
+        .map(|i| {
+            if i == GLIDE_STEPS {
+                return to;
+            }
+            let t = f64::from(i) / f64::from(GLIDE_STEPS);
+            let eased = t * t * (3.0 - 2.0 * t);
+            (
+                from.0 + (to.0 - from.0) * eased,
+                from.1 + (to.1 - from.1) * eased,
+            )
+        })
+        .collect()
 }
 
 /// How big the compact window is: a job's progress and result, or the form.
@@ -487,6 +515,8 @@ pub struct Quick {
     shared: Arc<Shared>,
     delivery: Mutex<Delivery>,
     control: Mutex<Control>,
+    /// The page said animations are on ([`Quick::set_glide`]).
+    glide: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -653,6 +683,7 @@ impl Quick {
             shared,
             delivery: Mutex::default(),
             control: Mutex::default(),
+            glide: AtomicBool::new(false),
         })
     }
 
@@ -690,6 +721,16 @@ impl Quick {
     /// to the running job too, if that has not finished yet.
     pub fn set_open_folder_when_done(&self, open: bool) -> Result<bool> {
         self.shared.after.set(open)
+    }
+
+    /// Whether the window may ease to a new size: the page's animations
+    /// setting, which it sends when it starts to listen.
+    pub fn set_glide(&self, on: bool) {
+        self.glide.store(on, Ordering::Relaxed);
+    }
+
+    fn glide(&self) -> bool {
+        self.glide.load(Ordering::Relaxed)
     }
 
     /// Whether the Add form is open, waiting for OK.
@@ -893,7 +934,7 @@ impl Quick {
 
     fn begin_at(&self, size: QuickSize, action: QuickAction, subject: NameText, items: u32) {
         if let Some(host) = self.host() {
-            host.show_quick(&self.label, size);
+            host.show_quick(&self.label, size, self.glide());
         }
         self.emit(QuickEvent::Started {
             action,
@@ -1036,7 +1077,7 @@ impl Quick {
             tx,
         });
         if let Some(host) = self.host() {
-            host.show_quick(&self.label, QuickSize::Form);
+            host.show_quick(&self.label, QuickSize::Form, self.glide());
         }
         self.emit(event);
         Ok(rx.recv().ok().flatten())
@@ -2069,7 +2110,7 @@ mod tests {
     }
 
     impl WindowHost for Host {
-        fn show_quick(&self, _label: &str, size: QuickSize) {
+        fn show_quick(&self, _label: &str, size: QuickSize, _glide: bool) {
             self.calls
                 .lock()
                 .unwrap()
@@ -2683,6 +2724,32 @@ mod tests {
         let third = Quick::new();
         third.load_settings(settings.path().to_path_buf());
         assert!(third.open_folder_when_done());
+    }
+
+    #[test]
+    fn a_glide_ends_at_the_new_size_and_never_overshoots() {
+        let (form, compact) = ((480.0, 470.0), (460.0, 340.0));
+        let sizes = glide_sizes(form, compact);
+        assert_eq!(sizes.last(), Some(&compact));
+        let mut before = form;
+        for s in sizes {
+            assert!(s.0 <= before.0 && s.1 <= before.1, "{s:?} after {before:?}");
+            assert!(s.0 >= compact.0 && s.1 >= compact.1);
+            // No step is a jump of its own.
+            assert!(before.1 - s.1 < 15.0);
+            before = s;
+        }
+        assert!(glide_sizes(compact, compact).is_empty());
+    }
+
+    #[test]
+    fn a_window_glides_only_after_its_page_said_animations_are_on() {
+        let q = Quick::new();
+        assert!(!q.glide());
+        q.set_glide(true);
+        assert!(q.glide());
+        q.set_glide(false);
+        assert!(!q.glide());
     }
 
     #[test]

@@ -536,9 +536,16 @@ impl<'de, R: Runtime> CommandArg<'de, R> for QuickWin {
 /// Listen for the compact window's job (D6 quick verbs): progress, a request
 /// for a passphrase, and the result. Anything that arrived before this call
 /// is delivered now. Only a compact window may call it, and it hears its own job.
+/// `glide`: animations are on, so the window may ease to a new size.
 #[tauri::command]
-pub fn watch_quick(on_event: Channel<QuickEvent>, win: QuickWin) -> Result<(), IpcError> {
-    win.quick()?.watch(Arc::new(on_event));
+pub fn watch_quick(
+    on_event: Channel<QuickEvent>,
+    glide: bool,
+    win: QuickWin,
+) -> Result<(), IpcError> {
+    let quick = win.quick()?;
+    quick.set_glide(glide);
+    quick.watch(Arc::new(on_event));
     Ok(())
 }
 

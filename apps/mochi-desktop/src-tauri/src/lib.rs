@@ -409,8 +409,38 @@ impl Windows {
     }
 }
 
+/// Give an open compact window a new size: at once, or eased over
+/// `quick::GLIDE` on a thread of its own, so the job never waits for it.
+fn resize_quick(window: tauri::WebviewWindow, to: (f64, f64), glide: bool) {
+    let set = |window: &tauri::WebviewWindow, (width, height): (f64, f64)| {
+        window.set_size(tauri::LogicalSize::new(width, height))
+    };
+    let sizes = match (glide, window.inner_size(), window.scale_factor()) {
+        (true, Ok(now), Ok(scale)) => {
+            let now = now.to_logical::<f64>(scale.max(0.1));
+            quick::glide_sizes((now.width, now.height), to)
+        }
+        _ => Vec::new(),
+    };
+    if sizes.is_empty() {
+        let _ = set(&window, to);
+        return;
+    }
+    std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        let count = u32::try_from(sizes.len()).unwrap_or(1);
+        for (i, size) in (1u32..).zip(sizes) {
+            // By the clock, so a slow step does not make the whole glide longer.
+            std::thread::sleep((quick::GLIDE * i / count).saturating_sub(start.elapsed()));
+            if set(&window, size).is_err() {
+                return; // The window was closed.
+            }
+        }
+    });
+}
+
 impl quick::WindowHost for Windows {
-    fn show_quick(&self, label: &str, size: quick::QuickSize) {
+    fn show_quick(&self, label: &str, size: quick::QuickSize, glide: bool) {
         use tauri::Manager;
         // The Add form is taller than a job's progress and result.
         let (width, height) = match size {
@@ -420,7 +450,7 @@ impl quick::WindowHost for Windows {
             quick::QuickSize::Extract => (500.0, 380.0),
         };
         if let Some(window) = self.app.get_webview_window(label) {
-            let _ = window.set_size(tauri::LogicalSize::new(width, height));
+            resize_quick(window, (width, height), glide);
         }
         if self.bring_forward(label) {
             return;
